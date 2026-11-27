@@ -303,52 +303,32 @@ class TestUiHomeFlows(unittest.TestCase):
         assert.ok(boardStageSrc.includes('items.length === 0'), 'BoardStage must branch on items.length === 0');
         assert.ok(boardStageSrc.includes('<HomeDashboard'), 'BoardStage must render HomeDashboard when empty');
         assert.ok(boardStageSrc.includes('triggerUpload'), 'BoardStage must pass triggerUpload to HomeDashboard');
-        assert.ok(boardStageSrc.includes('addMockSample'), 'BoardStage must pass addMockSample to HomeDashboard');
 
         const homeDashSrc = section('function HomeDashboard({', 'async function downloadPublishSummary(');
         assert.ok(homeDashSrc.includes('home-hero-dropzone'), 'HomeDashboard must include hero dropzone');
-        assert.ok(homeDashSrc.includes('home-quick-cards'), 'HomeDashboard must include quick-action cards');
         assert.ok(homeDashSrc.includes('home-workflow-steps'), 'HomeDashboard must include 3-step workflow guide');
-        assert.ok(homeDashSrc.includes('home-status-pills'), 'HomeDashboard must include status indicators');
         assert.ok(homeDashSrc.includes('recentSessions'), 'HomeDashboard must support recent session history');
         assert.ok(homeDashSrc.includes('onUpload'), 'HomeDashboard must support upload trigger');
-        assert.ok(homeDashSrc.includes('onAddMockSample'), 'HomeDashboard must support mock sample exploration');
         """)
 
-    def test_home_status_uses_runtime_labels_and_distinguishes_ai_permission(self) -> None:
+    def test_home_omits_runtime_status_badges_and_panel_shortcuts(self) -> None:
         run_node(NODE_SETUP + r"""
         const Babel = require('./scripts/vendor/babel.min.js');
         const sandbox = {
           React: { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) },
           Icon: new Proxy({}, { get: (_object, key) => key }),
           useState: initial => [initial, () => {}],
-          ALTERNATE_MODIFIER_LABEL: 'Alt',
           PRIMARY_MODIFIER_LABEL: 'Ctrl',
         };
         vm.createContext(sandbox);
-        const components = section('function HomeDashboard({', 'async function downloadPublishSummary(')
-          + section('function hangulRuntimeStatusMeta(', 'function hangulRuntimeSummary(');
+        const components = section('function HomeDashboard({', 'async function downloadPublishSummary(');
         vm.runInContext(Babel.transform(components, { presets: ['react'] }).code, sandbox);
         const text = value => !value ? '' : Array.isArray(value) ? value.map(text).join(' ')
           : typeof value === 'object' ? text(value.props?.children) : String(value);
-        const base = { recentSessions: [], runtimeDiagnostics: { hangul: { status: 'ready' } } };
-        for (const [aiEnabled, hasApiKey, expected] of [
-          [true, true, 'AI 설정 준비됨 · 실행할 때 사용'],
-          [true, false, '이 컴퓨터에서 처리 · AI 연결 설정 필요'],
-          [false, true, '이 컴퓨터에서 처리 · AI 사용 꺼짐'],
-          [false, false, '이 컴퓨터에서 처리 · AI 사용 꺼짐'],
-        ]) {
-          const rendered = text(sandbox.HomeDashboard({ ...base, aiEnabled, hasApiKey }));
-          assert.ok(rendered.replace(/\s+/g, ' ').includes('한글(HWP): 준비됨'), 'the existing label field must be displayed');
-          assert.ok(rendered.includes(expected));
-        }
-        const checking = text(sandbox.HomeDashboard({ ...base, runtimeDiagnostics: null }));
-        assert.ok(checking.includes('점검 중'));
-        const partial = text(sandbox.HomeDashboard({ ...base, runtimeDiagnostics: { hangul: { status: 'partial', label: '변환기 확인' } } }));
-        assert.ok(partial.includes('변환기 확인'));
-        // The empty home has no panels, so it shows no panel-shortcut legend.
-        sandbox.ALTERNATE_MODIFIER_LABEL = 'Alt';
-        const home = text(sandbox.HomeDashboard(base));
+        const home = text(sandbox.HomeDashboard({ recentSessions: [] }));
+        assert.ok(!home.includes('한글(HWP):'));
+        assert.ok(!home.includes('이 컴퓨터에서 처리'));
+        assert.ok(!home.includes('AI 설정 준비됨'));
         assert.ok(!home.includes('패널 전환'));
         assert.ok(!home.includes('Alt +1'));
         """)

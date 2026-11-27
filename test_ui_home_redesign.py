@@ -7,7 +7,7 @@ from test_ui_home_flows import NODE_SETUP, run_node
 
 HOME_SETUP = NODE_SETUP + r"""
 const Babel = require('./scripts/vendor/babel.min.js');
-const calls = { upload: 0, sample: 0, restore: [], dropped: [] };
+const calls = { upload: 0, restore: [], dropped: [] };
 const sandbox = {
   React: { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) },
   Icon: new Proxy({}, { get: (_object, key) => key }),
@@ -30,7 +30,6 @@ const base = {
   recentSessions: [],
   runtimeDiagnostics: { hangul: { status: 'ready' } },
   onUpload: () => { calls.upload += 1; },
-  onAddMockSample: () => { calls.sample += 1; },
   onRestoreRecentSession: id => calls.restore.push(id),
   onFilesDropped: files => calls.dropped.push(files),
 };
@@ -64,12 +63,12 @@ class TestUiHomeRedesign(unittest.TestCase):
         assert.equal(shared.props['aria-pressed'], true);
         shared.props.onClick();
         assert.deepEqual(choices, ['passage-only']);
-        assert.deepEqual(calls, { upload: 0, sample: 0, restore: [], dropped: [] });
+        assert.deepEqual(calls, { upload: 0, restore: [], dropped: [] });
         """)
 
-    def test_upload_and_sample_are_single_native_buttons(self) -> None:
+    def test_home_keeps_the_upload_button_and_omits_the_quick_action_cards(self) -> None:
         run_node(HOME_SETUP + r"""
-        const tree = render({ canAddDummy: true });
+        const tree = render();
         const upload = withClass(tree, 'home-hero-dropzone')[0];
         assert.equal(upload.type, 'button');
         assert.equal(upload.props.type, 'button');
@@ -80,13 +79,8 @@ class TestUiHomeRedesign(unittest.TestCase):
         upload.props.onClick();
         assert.equal(calls.upload, 1);
         assert.ok(text(tree).includes('바로 처리해 칠판에 배치합니다'));
-        const sample = withClass(tree, 'home-quick-card').find(node => node.type === 'button');
-        assert.ok(sample);
-        sample.props.onClick();
-        assert.equal(calls.sample, 1);
-        assert.equal(withClass(render({ canAddDummy: false }), 'home-quick-card')
-          .filter(node => node.type === 'button').length, 0,
-          'sample permission must still control the sample action');
+        assert.equal(withClass(tree, 'home-quick-card').length, 0);
+        assert.equal(withClass(tree, 'home-purpose-card').length, 0);
         """)
 
     def test_recent_session_card_is_one_button_and_blocks_all_restore_while_busy(self) -> None:

@@ -8511,8 +8511,8 @@ function BoardStage({
   focusMode = false, reviewAttentionCount = 0, onOpenPendingReview,
   panelCollapsed = false, onOpenPanel, panelReopenRef,
   recentSessions = [], onRestoreRecentSession, restoringSessionId, recentSessionRestoreBlocked = false,
-  handleFiles, triggerUpload, addMockSample, canAddDummy = false, runtimeDiagnostics = null, onOpenGallery,
-  aiEnabled = true, userSettings = null, pendingFileCount = 0, importBusy = false, importPaused = false, onRestartImport, splitMode, setSplitMode,
+  handleFiles, triggerUpload,
+  userSettings = null, pendingFileCount = 0, importBusy = false, importPaused = false, onRestartImport, splitMode, setSplitMode,
   onRecognizeSession, canRecognizeSession, recognitionDisabledReason, sourcePageCount = 0, sessionEditState,
   splitTargetId = null, onConfirmSplit, onCancelSplit,
 }){
@@ -9530,18 +9530,12 @@ function BoardStage({
       <div className="stage">
         {items.length === 0 && pendingFileCount === 0 && !importBusy ? (
           <HomeDashboard
-            onOpenGallery={onOpenGallery}
             onUpload={triggerUpload || addSample}
             onFilesDropped={handleFiles}
-            onAddMockSample={addMockSample}
-            canAddDummy={canAddDummy}
             recentSessions={recentSessions}
             onRestoreRecentSession={onRestoreRecentSession}
             restoringSessionId={restoringSessionId}
             recentSessionRestoreBlocked={recentSessionRestoreBlocked}
-            runtimeDiagnostics={runtimeDiagnostics}
-            aiEnabled={aiEnabled}
-            hasApiKey={Boolean(userSettings?.hasGeminiApiKey)}
             splitMode={splitMode} setSplitMode={setSplitMode}
             dataFolder={userSettings?.dataFolderFallback ? userSettings.dataFolder : ''}
           />
@@ -10156,17 +10150,15 @@ function BoardSplitOverlay({ item, onConfirm, onCancel }){
 }
 
 function HomeDashboard({
-  onUpload, onFilesDropped, onAddMockSample, canAddDummy,
+  onUpload, onFilesDropped,
   recentSessions, onRestoreRecentSession, restoringSessionId,
-  recentSessionRestoreBlocked, runtimeDiagnostics, aiEnabled, hasApiKey, onOpenGallery, splitMode = 'recognize', setSplitMode,
+  recentSessionRestoreBlocked, splitMode = 'recognize', setSplitMode,
   dataFolder = '',
 }){
   const [dropActive, setDropActive] = useState(false);
   const [recentLimit, setRecentLimit] = useState(6);
   const homeMethods = [['recognize','문항 AI 인식','문제별로 자동 분리','sparkle'],['register','페이지 전체 넣기','쪽번호까지 원본 유지','fileText'],['passage-only','공통 지문만 추출','공유 본문만 · 문제·선지 제외','fileText'],['manual-split','수동 자르기','필요한 영역만 직접','pen']];
   const activeHomeMethod = homeMethods.find(([mode]) => mode === splitMode) || homeMethods[0];
-  const hangulDiagnostics = runtimeDiagnostics?.hangul || null;
-  const hangulMeta = hangulRuntimeStatusMeta(hangulDiagnostics);
 
   const handleDragEnter = (e) => {
     if (!e.dataTransfer?.types?.includes('Files')) return;
@@ -10240,33 +10232,10 @@ function HomeDashboard({
           </ol>
         </div>
 
-        <div className="home-quick-cards" role="group" aria-label="빠른 시작">
-          {canAddDummy && (
-            <button type="button" className="home-quick-card accent" onClick={onAddMockSample}>
-              <span className="home-card-icon accent" aria-hidden="true">{Icon.board}</span>
-              <span className="home-card-info">
-                <strong>샘플로 먼저 둘러보기</strong>
-                <span className="home-card-description">파일 없이 편집과 칠판 배치를 체험하세요.</span>
-              </span>
-              <span className="home-sample-arrow" aria-hidden="true">{Icon.arrowRight}</span>
-            </button>
-          )}
-        </div>
         </section>
 
         <section className="home-start-launch" aria-labelledby="home-launch-title">
-        <div className="home-purpose-picker" role="group" aria-label="작업 목적 선택">
-          <button type="button" className="home-purpose-card on" aria-pressed="true">
-            {Icon.board}<span><strong>EDB 제작</strong><small>수업 칠판으로 제작</small></span>
-          </button>
-          <button type="button" className="home-purpose-card" aria-pressed="false" onClick={onOpenGallery} disabled={!onOpenGallery}>
-            {Icon.fileText}<span><strong>대량 · 문제만 추출</strong><small>문제별 PNG로 저장</small></span>
-          </button>
-        </div>
-        <div className="home-launch-heading">
-          <span className="home-launch-step">01 · 새 수업</span>
-          <h2 id="home-launch-title">어떤 자료로 시작할까요?</h2>
-        </div>
+        <h2 id="home-launch-title" className="home-launch-heading">어떤 자료로 시작할까요?</h2>
 
         <div className="home-methods" aria-labelledby="home-methods-title">
           <h3 id="home-methods-title">어떻게 넣을까요?</h3>
@@ -10308,11 +10277,11 @@ function HomeDashboard({
         </div>
 
         {sessionsToShow.length > 0 && (
-          <div className="home-section home-recent-section" aria-label="최근 수업 이어하기">
-            <div className="home-section-head">
-              <h2>{Icon.clock} 최근 수업 이어하기</h2>
+          <details className="home-section home-recent-section">
+            <summary className="home-recent-toggle">
+              최근 수업 이어하기
               <span className="home-section-count">{savedSessions.length}개 저장됨</span>
-            </div>
+            </summary>
             <div className="home-recent-grid">
               {sessionsToShow.map(entry => {
                 const isRestoring = restoringSessionId === entry.id;
@@ -10363,21 +10332,14 @@ function HomeDashboard({
                 최근 수업 더 보기 ({savedSessions.length - sessionsToShow.length}개)
               </button>
             )}
-          </div>
+          </details>
         )}
 
-        <div className="home-dashboard-footer">
-          <div className="home-status-pills">
-            <span className={`home-status-pill ${hangulMeta.tone === 'ok' ? 'positive' : hangulMeta.tone === 'warn' || hangulMeta.tone === 'danger' ? 'warning' : 'neutral'}`}
-              title={hangulDiagnostics?.recommendedActions?.[0]}>
-              한글(HWP): {hangulMeta.label}
-            </span>
-            <span className={`home-status-pill ${aiEnabled && hasApiKey ? 'positive' : 'neutral'}`}>
-              {!aiEnabled ? '이 컴퓨터에서 처리 · AI 사용 꺼짐' : hasApiKey ? 'AI 설정 준비됨 · 실행할 때 사용' : '이 컴퓨터에서 처리 · AI 연결 설정 필요'}
-            </span>
+        {dataFolder && (
+          <div className="home-dashboard-footer">
+            <DataFolderFallbackNote folder={dataFolder} />
           </div>
-          <DataFolderFallbackNote folder={dataFolder} />
-        </div>
+        )}
       </div>
     </div>
   );
@@ -18006,7 +17968,6 @@ async function saveUserSettings(settings){
 
 // ─── APP ──────────────────────────────────────────────────────────────────
 function App(){
-  const onOpenGallery = useCallback(() => { window.location.hash = 'extract'; }, []);
   const [t, setTweak] = useTweaks(useMemo(initialTweakValues, []));
   useEffect(() => {
     document.body.classList.toggle('dark', !!t.dark);
@@ -21713,7 +21674,6 @@ function App(){
         <div className="col center unified-workspace" data-source-editing={view === 'review' ? 'true' : undefined}>
           <div className="unified-board" inert={view === 'review' ? '' : undefined} aria-hidden={view === 'review' ? 'true' : undefined}>
           <BoardStage
-            onOpenGallery={onOpenGallery}
             items={items}
             activeId={activeId}
             setActive={selectBoardItem}
@@ -21743,10 +21703,6 @@ function App(){
             recentSessionRestoreBlocked={!initialSessionLoaded || Boolean(loading) || refreshing || mutating || hasRunningBackgroundJobs || hasPendingSessionConflict}
             handleFiles={handleFiles}
             triggerUpload={triggerUpload}
-            addMockSample={addMockSample}
-            canAddDummy={initialSessionLoaded && !session && !loading && pendingFiles.length === 0 && !hasPendingSessionConflict}
-            runtimeDiagnostics={runtimeDiagnostics}
-            aiEnabled={aiEnabled}
             userSettings={userSettings}
             pendingFileCount={pendingFiles.length}
             importBusy={hasRunningQueueRecognition || confirmingRecognition || !!recognitionReview}
