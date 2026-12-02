@@ -330,6 +330,8 @@ def _json_request(
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[-4_000:]
         raise RuntimeError(f"{url} returned HTTP {exc.code}: {detail}") from exc
+    except TimeoutError as exc:
+        raise RuntimeError(f"{method} {url} timed out after {timeout:g} seconds") from exc
     if not isinstance(payload, dict):
         raise RuntimeError(f"{url} did not return a JSON object")
     return payload
@@ -582,6 +584,7 @@ def _smoke_pdf_exports(base_url: str, workspace: Path) -> list[dict[str, Any]]:
         ("badge-16", 4, True), ("mixed-numbering", 4, False),
         ("raster-5", 5, False), ("text-23", 23, False), ("page-stack-60", 60, False),
     ):
+        print(f"[packaged-smoke] PDF fixture {name} ({page_count} pages)", flush=True)
         source = workspace / f"PDF 한글 {name}.pdf"
         with pymupdf.open() as document:
             for page_index in range(page_count):
@@ -736,6 +739,7 @@ def smoke_packaged_executable(
                 if health.get("ok") is not True or health.get("app") != "ClassIn EDB MVP Local App":
                     raise RuntimeError(f"unexpected packaged health payload: {health}")
 
+                print("[packaged-smoke] verifying bundled document tools and UI", flush=True)
                 diagnostics = _json_request(f"{base_url}/api/runtime-diagnostics")
                 if diagnostics.get("ok") is not True:
                     raise RuntimeError(f"runtime diagnostics did not report ok=true: {diagnostics}")
@@ -770,6 +774,7 @@ def smoke_packaged_executable(
 
                 stylesheet_digests = _smoke_ui_stylesheets(base_url, board_html)
 
+                print("[packaged-smoke] checking the update channel and local feed", flush=True)
                 update_metadata = _json_request(f"{base_url}/api/app/update", timeout=8.0)
                 _validate_update_metadata(update_metadata, expected_app_id=expected_app_id)
                 _verify_loopback_update_transport(base_url, app_home)
@@ -787,6 +792,7 @@ def smoke_packaged_executable(
                     )
 
                 pdf_exports = _smoke_pdf_exports(base_url, unicode_workspace)
+                print("[packaged-smoke] HWPX fixture (one page)", flush=True)
                 hwpx_export = _smoke_hwpx_export(base_url, unicode_workspace)
                 edb_export = None
                 if edb_source is not None:
@@ -838,7 +844,13 @@ def smoke_packaged_executable(
                 except Exception as terminate_exc:
                     cleanup_error = terminate_exc
                 log_handle.flush()
-                log_tail = log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
+                runtime_log = app_home / ".app_runtime" / "app.log"
+                tails = [
+                    path.read_text(encoding="utf-8", errors="replace")[-4000:]
+                    for path in (log_path, runtime_log)
+                    if path.is_file()
+                ]
+                log_tail = "\n".join(tail for tail in tails if tail)
                 cleanup_detail = (
                     f"\n--- process-tree cleanup error ---\n{cleanup_error}"
                     if cleanup_error is not None

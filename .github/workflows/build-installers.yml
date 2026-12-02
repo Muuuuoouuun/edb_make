@@ -316,6 +316,7 @@ jobs:
     if: ${{ always() && needs.quality-gate.result == 'success' && (!inputs.production_release || needs.private-quality-gate.result == 'success') }}
     timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
         arch: ${{ fromJSON(inputs.macos_arch == 'both' && '["arm64","x64"]' || format('["{0}"]', inputs.macos_arch)) }}
     env:
