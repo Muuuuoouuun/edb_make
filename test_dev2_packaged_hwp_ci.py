@@ -78,13 +78,14 @@ class TestInstalledAppHwp(unittest.TestCase):
         self.addCleanup(stack.stop)
         for patcher in (
             mock.patch.dict(sys.modules, {"rhwp": rhwp}),
+            mock.patch.object(preprocess, "_macos_bundled_rhwp_command", return_value=None),
             mock.patch.dict(os.environ, {name: "" for name in os.environ if name.startswith("EDB_")}),
             mock.patch.object(preprocess.subprocess, "run", side_effect=AssertionError("the app ran itself as Python")),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def test_installed_app_renders_and_reads_hwp_in_process(self) -> None:
+    def test_installed_windows_app_renders_and_reads_hwp_in_process(self) -> None:
         parsed: list[str] = []
         self.frozen(_fake_rhwp(parsed=parsed))
         with tempfile.TemporaryDirectory() as raw:
@@ -130,6 +131,29 @@ class TestInstalledAppHwp(unittest.TestCase):
                     self.assertTrue(hangul["hwpReady"] and hangul["hwpxReady"])
                     self.assertEqual([], hangul["warnings"])
                     self.assertIn("rhwp-python", [tool["name"] for tool in hangul["hwpRenderers"]])
+
+
+class TestMacPackagedHwpWorker(unittest.TestCase):
+    def test_native_worker_is_bounded_and_leaves_the_parent_running_on_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            source = Path(raw) / "fixture.hwpx"
+            target = Path(raw) / "rendered"
+            source.write_bytes(b"fixture")
+            with (
+                mock.patch.multiple(sys, create=True, frozen=True, platform="darwin"),
+                mock.patch.object(preprocess, "_bundled_rhwp", side_effect=AssertionError("native code ran in the server")),
+                mock.patch.object(preprocess.subprocess, "run",
+                                  side_effect=subprocess.TimeoutExpired("worker", 17)) as run,
+            ):
+                self.assertEqual("", preprocess._extract_hwp_text_with_rhwp_python(source, timeout_seconds=17))
+                self.assertEqual([], preprocess._render_hwp_pages_with_rhwp_python(
+                    source, target, dpi=144, timeout_seconds=17))
+
+            self.assertEqual([
+                [sys.executable, "--internal-rhwp-worker", "text", str(source)],
+                [sys.executable, "--internal-rhwp-worker", "render", str(source), str(target), "144"],
+            ], [call.args[0] for call in run.call_args_list])
+            self.assertEqual([17, 17], [call.kwargs["timeout"] for call in run.call_args_list])
 
 
 # R27 -------------------------------------------------------------------------------------------

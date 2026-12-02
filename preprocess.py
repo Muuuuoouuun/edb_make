@@ -19,7 +19,7 @@ import time
 import unicodedata
 import zipfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 import xml.etree.ElementTree as ET
@@ -980,6 +980,37 @@ def _render_hwp_pages_with_rhwp_core(
     return []
 
 
+
+def _render_bundled_rhwp_pages(
+    rhwp: Any, source_path: Path, target_dir: Path, dpi: int,
+) -> list[NormalizedPageImage]:
+    written = rhwp.parse(str(source_path)).export_png(str(target_dir), prefix=f"{source_path.stem}_page")
+    pages = []
+    for index, raw_path in enumerate(written):
+        with Image.open(raw_path) as image:
+            width, height = image.size
+        pages.append(
+            NormalizedPageImage(
+                page_id=f"{source_path.stem}-page-{index + 1:03d}",
+                source_path=str(source_path),
+                normalized_path=str(raw_path),
+                page_index=index,
+                width_px=width,
+                height_px=height,
+                metadata={
+                    "source_type": "hwp",
+                    "document_like": True,
+                    "dpi": dpi,
+                    "hwp_renderer": "rhwp-python",
+                    "hwp_renderer_version": rhwp.version(),
+                    "hwp_renderer_core_version": rhwp.rhwp_core_version(),
+                    "hwp_renderer_page_count": len(written),
+                },
+            )
+        )
+    return pages
+
+
 def _render_hwp_pages_with_rhwp_python(
     source: str | Path,
     output_dir: str | Path,
@@ -993,39 +1024,18 @@ def _render_hwp_pages_with_rhwp_python(
     cached_pages = _load_cached_hwp_core_pages(source_path, target_dir, dpi, renderer="rhwp-python")
     if cached_pages:
         return cached_pages
-    rhwp = _bundled_rhwp()
+    worker = _macos_bundled_rhwp_command("render")
+    rhwp = _bundled_rhwp() if worker is None else None
     if rhwp is not None:
-        # The same pages _RHWP_PYTHON_RENDER_PNG_SCRIPT prints.
         try:
-            written = rhwp.parse(str(source_path)).export_png(str(target_dir), prefix=f"{source_path.stem}_page")
-            pages = []
-            for index, raw_path in enumerate(written):
-                with Image.open(raw_path) as image:
-                    width, height = image.size
-                pages.append(
-                    NormalizedPageImage(
-                        page_id=f"{source_path.stem}-page-{index + 1:03d}",
-                        source_path=str(source_path),
-                        normalized_path=str(raw_path),
-                        page_index=index,
-                        width_px=width,
-                        height_px=height,
-                        metadata={
-                            "source_type": "hwp",
-                            "document_like": True,
-                            "dpi": dpi,
-                            "hwp_renderer": "rhwp-python",
-                            "hwp_renderer_version": rhwp.version(),
-                            "hwp_renderer_core_version": rhwp.rhwp_core_version(),
-                            "hwp_renderer_page_count": len(written),
-                        },
-                    )
-                )
+            pages = _render_bundled_rhwp_pages(rhwp, source_path, target_dir, dpi)
         except BaseException:  # rhwp's PanicException is not an Exception
             return []
         _save_hwp_core_render_cache(source_path, target_dir, dpi, pages, renderer="rhwp-python")
         return pages
-    for command_prefix in _iter_rhwp_python_renderer_commands():
+
+    commands = [worker] if worker is not None else _iter_rhwp_python_renderer_commands()
+    for command_prefix in commands:
         command = [*command_prefix, str(source_path), str(target_dir), str(dpi)]
         try:
             result = subprocess.run(
@@ -1038,7 +1048,11 @@ def _render_hwp_pages_with_rhwp_python(
                 errors="replace",
                 timeout=timeout_seconds,
             )
-        except (OSError, subprocess.TimeoutExpired):
+        except subprocess.TimeoutExpired:
+            if worker is not None:
+                print(f"[hwp] bundled render worker timed out after {timeout_seconds}s", file=sys.stderr)
+            continue
+        except OSError:
             continue
         if result.returncode != 0:
             continue
@@ -1267,9 +1281,7 @@ def _python_interpreter() -> str | None:
 
 
 def _bundled_rhwp() -> Any:
-    """rhwp for the installed app, which calls it in-process; source runs keep the subprocess path."""
-    # ponytail: in-process parsing has no timeout and a Rust abort takes the app down;
-    # move it to a worker process if a real file hangs.
+    """Load the bundled rhwp extension for capability checks and Windows rendering."""
     if not getattr(sys, "frozen", False):
         return None
     try:
@@ -1277,6 +1289,32 @@ def _bundled_rhwp() -> Any:
     except ImportError:
         return None
     return rhwp
+
+
+def _macos_bundled_rhwp_command(operation: str) -> list[str] | None:
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        # Run native rendering on the child main thread and keep the request bounded.
+        return [sys.executable, "--internal-rhwp-worker", operation]
+    return None
+
+
+def bundled_rhwp_worker_main(arguments: Sequence[str]) -> int:
+    if len(arguments) == 2 and arguments[0] == "text":
+        import rhwp
+
+        text = rhwp.parse(arguments[1]).extract_text() or ""
+        if sys.stdout is not None:
+            sys.stdout.buffer.write(text.replace("\x00", "").encode("utf-8"))
+        return 0
+    if len(arguments) == 4 and arguments[0] == "render":
+        import rhwp
+
+        source_path, target_dir = Path(arguments[1]), Path(arguments[2])
+        target_dir.mkdir(parents=True, exist_ok=True)
+        pages = _render_bundled_rhwp_pages(rhwp, source_path, target_dir, int(arguments[3]))
+        print(json.dumps([asdict(page) for page in pages], ensure_ascii=True))
+        return 0
+    return 2
 
 
 def _python_can_import_unhwp(python_path: Path) -> bool:
@@ -1632,13 +1670,15 @@ def _extract_hwp_text_with_hwp_hwpx_parser(source: str | Path, timeout_seconds: 
 
 def _extract_hwp_text_with_rhwp_python(source: str | Path, timeout_seconds: int = 15) -> str:
     source_path = Path(source)
-    rhwp = _bundled_rhwp()
+    worker = _macos_bundled_rhwp_command("text")
+    rhwp = _bundled_rhwp() if worker is None else None
     if rhwp is not None:
         try:
             return (rhwp.parse(str(source_path)).extract_text() or "").replace("\x00", "").strip()
         except BaseException:  # rhwp's PanicException is not an Exception
             return ""
-    for command_prefix in _iter_rhwp_python_text_converter_commands():
+    commands = [worker] if worker is not None else _iter_rhwp_python_text_converter_commands()
+    for command_prefix in commands:
         command = [*command_prefix, str(source_path)]
         try:
             result = subprocess.run(
@@ -1651,7 +1691,11 @@ def _extract_hwp_text_with_rhwp_python(source: str | Path, timeout_seconds: int 
                 errors="replace",
                 timeout=timeout_seconds,
             )
-        except (OSError, subprocess.TimeoutExpired):
+        except subprocess.TimeoutExpired:
+            if worker is not None:
+                print(f"[hwp] bundled text worker timed out after {timeout_seconds}s", file=sys.stderr)
+            continue
+        except OSError:
             continue
         text = (result.stdout or "").replace("\x00", "").strip()
         if result.returncode == 0 and text:

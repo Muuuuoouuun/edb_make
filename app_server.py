@@ -14634,6 +14634,11 @@ def _report_startup_failure(exc: BaseException) -> None:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["--internal-rhwp-worker"]:
+        from preprocess import bundled_rhwp_worker_main
+
+        return bundled_rhwp_worker_main(sys.argv[2:])
+
     parser = argparse.ArgumentParser(description="Run the local MVP app server for the ClassIn EDB builder.")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host")
     parser.add_argument("--port", type=int, default=8765, help="Bind port")
