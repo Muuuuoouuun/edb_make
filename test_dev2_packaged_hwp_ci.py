@@ -3,6 +3,7 @@ LibreOffice readiness, protected HWP copy and the testing docs."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -134,6 +135,32 @@ class TestInstalledAppHwp(unittest.TestCase):
 
 
 class TestMacPackagedHwpWorker(unittest.TestCase):
+    def test_render_worker_rasterizes_all_svg_pages_at_requested_dpi(self) -> None:
+        document = mock.Mock(page_count=2)
+        document.render_svg.return_value = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="40">'
+            '<rect x="5" y="5" width="10" height="10" fill="black"/></svg>'
+        )
+        rhwp = _fake_rhwp()
+        rhwp.parse = mock.Mock(return_value=document)
+        with tempfile.TemporaryDirectory() as raw:
+            source = Path(raw) / "fixture.hwpx"
+            target = Path(raw) / "rendered"
+            with mock.patch.dict(sys.modules, {"rhwp": rhwp}), mock.patch("builtins.print") as output:
+                self.assertEqual(0, preprocess.bundled_rhwp_worker_main(["render", str(source), str(target), "144"]))
+
+            rhwp.parse.assert_called_once_with(str(source))
+            document.export_png.assert_not_called()
+            self.assertEqual([mock.call(0), mock.call(1)], document.render_svg.call_args_list)
+            pages = json.loads(output.call_args.args[0])
+            self.assertEqual([0, 1], [page["page_index"] for page in pages])
+            for page in pages:
+                self.assertEqual((60, 80), (page["width_px"], page["height_px"]))
+                self.assertEqual(2, page["metadata"]["hwp_renderer_page_count"])
+                with Image.open(page["normalized_path"]) as rendered:
+                    self.assertEqual((0, 0, 0), rendered.getpixel((15, 15)))
+                    self.assertEqual((255, 255, 255), rendered.getpixel((1, 1)))
+
     def test_native_worker_is_bounded_and_leaves_the_parent_running_on_timeout(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             source = Path(raw) / "fixture.hwpx"

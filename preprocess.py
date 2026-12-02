@@ -983,8 +983,21 @@ def _render_hwp_pages_with_rhwp_core(
 
 def _render_bundled_rhwp_pages(
     rhwp: Any, source_path: Path, target_dir: Path, dpi: int,
+    *, rasterize_svg: bool = False,
 ) -> list[NormalizedPageImage]:
-    written = rhwp.parse(str(source_path)).export_png(str(target_dir), prefix=f"{source_path.stem}_page")
+    document = rhwp.parse(str(source_path))
+    prefix = f"{source_path.stem}_page"
+    if rasterize_svg:
+        # The native PNG renderer can hang during font lookup on headless macOS.
+        written = []
+        for index in range(document.page_count):
+            path = target_dir / f"{prefix}_{index + 1:03d}.png"
+            svg = document.render_svg(index).encode("utf-8")
+            with fitz.open(stream=svg, filetype="svg") as page_document:
+                page_document[0].get_pixmap(dpi=dpi, alpha=False).save(str(path))
+            written.append(path)
+    else:
+        written = document.export_png(str(target_dir), prefix=prefix)
     pages = []
     for index, raw_path in enumerate(written):
         with Image.open(raw_path) as image:
@@ -1311,7 +1324,7 @@ def bundled_rhwp_worker_main(arguments: Sequence[str]) -> int:
 
         source_path, target_dir = Path(arguments[1]), Path(arguments[2])
         target_dir.mkdir(parents=True, exist_ok=True)
-        pages = _render_bundled_rhwp_pages(rhwp, source_path, target_dir, int(arguments[3]))
+        pages = _render_bundled_rhwp_pages(rhwp, source_path, target_dir, int(arguments[3]), rasterize_svg=True)
         print(json.dumps([asdict(page) for page in pages], ensure_ascii=True))
         return 0
     return 2
