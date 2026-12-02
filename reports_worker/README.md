@@ -16,7 +16,7 @@ Cloudflare Worker입니다. 신고 메타데이터는 D1 `bug_reports` 테이블
 
 ## 안전한 배포
 
-의존성은 lockfile과 Wrangler `4.125.0`으로 고정되어 있습니다.
+의존성은 lockfile과 Wrangler `4.170.0`으로 고정되어 있습니다.
 
 ```bash
 npm ci

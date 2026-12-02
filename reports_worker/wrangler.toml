@@ -1,5 +1,5 @@
 name = "classin-edb-reports"
-main = "src/index.js"
+main = "src/worker.js"
 compatibility_date = "2026-07-27"
 workers_dev = false
 

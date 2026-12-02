@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import worker, { REPORT_CONTRACT, payloadHash, reportId, validateReport } from "../src/index.js";
+import * as entrypoint from "../src/worker.js";
+import { REPORT_CONTRACT, payloadHash, reportId, validateReport } from "../src/index.js";
+
+const worker = entrypoint.default;
+
+test("deployed module exposes only the Worker handler", () => {
+  assert.deepEqual(Object.keys(entrypoint), ["default"]);
+});
 
 
 function validPayload() {
