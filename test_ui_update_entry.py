@@ -220,7 +220,7 @@ class TestUiUpdateEntry(unittest.TestCase):
           assert.equal(installs, 0, 'opening update settings must never authorize installation');
           assert.equal(openedUrls, 0, 'opening update settings must never launch an external download');
           assert.equal(sandbox.updateCheckInFlightRef.current, false);
-          const topbar = section('function TopBar({', 'function ReviewToolbarGroup(');
+          const topbar = section('function TopBar({', 'function ReviewFilterTabs(');
           assert.match(topbar, /id: 'update'[\s\S]*?onSelect: onOpenUpdateSettings/);
           assert.match(source, /onOpenUpdateSettings=\{openUpdateSettings\}/);
         })().catch(error => { console.error(error); process.exitCode = 1; });

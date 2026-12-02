@@ -5,7 +5,6 @@ import base64
 import json
 import mimetypes
 import time
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -1495,35 +1494,3 @@ def _gemini_finish_reason(payload: dict[str, Any]) -> str:
     if isinstance(prompt_feedback, dict):
         return str(prompt_feedback.get("blockReason") or prompt_feedback.get("block_reason") or "prompt_feedback")
     return "unknown"
-
-
-def _encode_multipart(
-    *,
-    fields: list[tuple[str, str]],
-    files: list[tuple[str, str, str, bytes]],
-) -> tuple[bytes, str]:
-    boundary = f"codex-edb-{uuid.uuid4().hex}"
-    chunks: list[bytes] = []
-
-    def add(line: str | bytes) -> None:
-        chunks.append(line if isinstance(line, bytes) else line.encode("utf-8"))
-
-    for name, value in fields:
-        add(f"--{boundary}\r\n")
-        add(f'Content-Disposition: form-data; name="{name}"\r\n\r\n')
-        add(str(value))
-        add("\r\n")
-
-    for name, filename, content_type, content in files:
-        add(f"--{boundary}\r\n")
-        safe_filename = filename.replace('"', "")
-        add(
-            f'Content-Disposition: form-data; name="{name}"; '
-            f'filename="{safe_filename}"\r\n'
-        )
-        add(f"Content-Type: {content_type}\r\n\r\n")
-        add(content)
-        add("\r\n")
-
-    add(f"--{boundary}--\r\n")
-    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"

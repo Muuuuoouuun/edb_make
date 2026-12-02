@@ -324,7 +324,7 @@ class TestUiEstimateDisclosure(unittest.TestCase):
         const summary = findClass(tree, 'stage-estimate-summary');
         assert.equal(summary.props.role, undefined, 'drag updates must not become status announcements');
         assert.equal(summary.props['aria-live'], undefined);
-        assert.ok(text(summary).includes('ClassIn 전체 3쪽'));
+        assert.equal(text(findClass(summary, 'stage-estimate-primary')).trim(), '전체 3쪽');
         assert.ok(text(summary).includes('선택 1번 · 1쪽'));
         for (const label of ['다음', 'EDB', '사용률', 'p']) assert.ok(!text(summary).includes(label), label);
         assert.equal(walk(summary).filter(node => node.type === 'button').length, 1,

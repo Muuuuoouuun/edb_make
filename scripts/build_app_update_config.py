@@ -100,7 +100,10 @@ def normalize_update_config(payload: dict[str, Any]) -> dict[str, Any]:
             if str(payload.get(alias) or "").strip()
         }
         if len(set(values.values())) > 1:
-            details = ", ".join(f"{alias}={value!r}" for alias, value in values.items())
+            if canonical == "updatePinHash":
+                details = ", ".join(values)
+            else:
+                details = ", ".join(f"{alias}={value!r}" for alias, value in values.items())
             raise ValueError(f"app_update_config.json {canonical} aliases conflict: {details}")
         value = first_nonempty(payload, aliases)
         for alias in aliases:

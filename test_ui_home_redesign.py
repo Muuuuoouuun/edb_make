@@ -75,7 +75,10 @@ class TestUiHomeRedesign(unittest.TestCase):
         assert.equal(upload.props['aria-label'], '자료 파일 선택');
         assert.equal(nodes(upload).filter(node => node.type === 'button').length, 1,
           'the upload card must not contain nested buttons');
-        assert.ok(nodes(tree).some(node => node.props?.id === upload.props['aria-describedby']));
+        const describedBy = upload.props['aria-describedby'].split(' ');
+        const descriptions = describedBy.map(id => nodes(tree).find(node => node.props?.id === id));
+        assert.ok(descriptions.every(Boolean));
+        assert.match(text(descriptions), /문항 AI 인식.*512MB.*PDF.*HWP.*PNG.*바로 처리해 칠판에 배치합니다/);
         upload.props.onClick();
         assert.equal(calls.upload, 1);
         assert.ok(text(tree).includes('바로 처리해 칠판에 배치합니다'));

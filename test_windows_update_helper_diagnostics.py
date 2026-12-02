@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import app_server
 
@@ -122,6 +122,28 @@ class WindowsHelperLaunchLogging(unittest.TestCase):
                     app_server._launch_windows_update_helper(artifact, 'setup-exe')
             self.assertEqual('update_installer_launch_failed', caught.exception.code)
             self.assertIn('code 1', caught.exception.detail)
+
+    def test_unready_helper_that_stays_alive_is_stopped_before_app_shutdown(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            executable = root / 'App.exe'
+            executable.write_bytes(b'app')
+            artifact = root / 'Setup.exe'
+            artifact.write_bytes(b'setup')
+            stalled = Mock()
+            stalled.poll.return_value = None
+            with (
+                patch.object(app_server, 'is_frozen_app', return_value=True),
+                patch.object(app_server.sys, 'executable', str(executable)),
+                patch.object(app_server.subprocess, 'Popen', return_value=stalled),
+                patch.object(app_server.time, 'monotonic', side_effect=[0, 5]),
+            ):
+                with self.assertRaises(app_server.AppUpdateError) as caught:
+                    app_server._launch_windows_update_helper(artifact, 'setup-exe')
+            self.assertEqual('update_installer_launch_failed', caught.exception.code)
+            self.assertIn('within 5 seconds', caught.exception.detail)
+            stalled.terminate.assert_called_once_with()
+            stalled.wait.assert_called_once_with(timeout=1)
 
 
 @unittest.skipUnless(os.name == 'nt' and powershell_host(), 'Native Windows PowerShell5 regression')

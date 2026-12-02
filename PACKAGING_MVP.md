@@ -275,7 +275,7 @@ upgrade for installations with an empty feed are documented in
 The app supports both PIN-gated automatic replacement and a manual download fallback:
 1. The installed app keeps user settings and API keys outside Documents: `%LOCALAPPDATA%\ClassInEDBMVP` on Windows, `~/Library/Application Support/ClassInEDBMVP` on macOS. The first launch after updating from an older version moves them there from `ClassInEDBMVP/.app_runtime` in Documents.
 2. The top bar's `···` menu → `업데이트` shows the current app version and an `업데이트 확인` button.
-3. If the configured update feed reports a newer version, an administrator can enter the numeric update PIN and press `관리자 PIN 확인 후 업데이트`.
+3. If the configured update feed reports a newer version, an administrator can enter the case-sensitive update PIN (4–12 ASCII letters or digits) and press `관리자 PIN 확인 후 업데이트`.
 4. The app downloads the platform installer, verifies the exact `sizeBytes` and `sha256`, exits, replaces the existing installation, and relaunches. Existing API keys and session data are kept.
 5. `다운로드 열기` remains available when a manual install is needed.
 

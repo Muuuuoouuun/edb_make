@@ -311,11 +311,13 @@ def test_closing_the_box_editor_asks_only_when_drawn_areas_would_be_lost() -> No
     """)
 
 
-def test_esc_leaves_add_area_mode_before_it_closes_the_editor() -> None:
+def test_esc_leaves_add_area_mode_before_returning_to_settings() -> None:
     run_node(KEY_SETUP + r"""
     const calls = [];
+    let closeConfirmed = false;
     Object.assign(sandbox, { mutating: false, applyBoxEdit: async () => {}, nudgeBoxEditSelection() {},
-      deleteBoxEditSegment() {}, cancelBoxEdit: () => calls.push('cancel'),
+      deleteBoxEditSegment() {}, cancelBoxEdit: () => { calls.push('cancel'); return closeConfirmed; },
+      onReturnToSettings: () => calls.push('settings'),
       toggleBoxEditAddSegment: () => calls.push('toggle') });
     const effect = section("  useEffect(() => {\n    if (!boxEdit || mutating) return undefined;\n    const onBoxEditKeyDown",
       "  useLayoutEffect(() => {");
@@ -325,7 +327,13 @@ def test_esc_leaves_add_area_mode_before_it_closes_the_editor() -> None:
       vm.runInContext(effect, sandbox);
       press('Escape', boardTarget);
     }
+    assert.deepEqual(calls, ['toggle', 'cancel'], 'declining to discard the draft keeps the editor open');
+    closeConfirmed = true;
+    const panelButton = { tagName: 'BUTTON', closest: selector => selector === '#workspace-panel' ? {} : null };
+    press('Escape', panelButton, { repeat: true });
     assert.deepEqual(calls, ['toggle', 'cancel']);
+    press('Escape', panelButton);
+    assert.deepEqual(calls, ['toggle', 'cancel', 'cancel', 'settings']);
     """)
 
 

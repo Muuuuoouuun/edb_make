@@ -1165,7 +1165,10 @@ def _app_update_config_alias_conflict_error(label: str, source: dict[str, Any], 
     }
     if len(set(values.values())) <= 1:
         return ""
-    details = ", ".join(f"{field_name}={value!r}" for field_name, value in values.items())
+    if label == "updatePinHash":
+        details = ", ".join(values)
+    else:
+        details = ", ".join(f"{field_name}={value!r}" for field_name, value in values.items())
     return f"{APP_UPDATE_CONFIG_FILE} {label} aliases conflict: {details}"
 
 
@@ -1700,7 +1703,8 @@ def build_app_update_status() -> dict[str, Any]:
     current_version = str(config.get("version") or "0.0.0")
     config_error = str(config.get(APP_UPDATE_CONFIG_ERROR_KEY) or "").strip()
     update_pin_verifier = str(config.get("updatePinHash") or config.get("update_pin_hash") or "").strip()
-    if update_pin_verifier and _parse_update_pin_verifier(update_pin_verifier) is None:
+    valid_update_pin = bool(update_pin_verifier and _parse_update_pin_verifier(update_pin_verifier))
+    if update_pin_verifier and not valid_update_pin:
         config_error = "app_update_config.json updatePinHash is not a valid PBKDF2 verifier"
     feed_url = _normalize_update_url(config.get("updateFeedUrl") or config.get("update_feed_url"))
     fallback_download_url = _normalize_update_url(config.get("downloadUrl") or config.get("download_url"))
@@ -1718,7 +1722,7 @@ def build_app_update_status() -> dict[str, Any]:
         fallback_download_url,
         fallback_notes_url,
         config_error,
-        update_pin_verifier,
+        "with-pin" if valid_update_pin else "without-pin",
     )
     cached = _cached_update_status(cache_key)
     if cached is not None:
@@ -1737,7 +1741,7 @@ def build_app_update_status() -> dict[str, Any]:
         "downloadUrl": fallback_download_url,
         "releaseNotesUrl": fallback_notes_url,
         "latest": None,
-        "automaticUpdateEnabled": bool(update_pin_verifier),
+        "automaticUpdateEnabled": valid_update_pin and not config_error,
         "automaticUpdateSupported": bool(
             is_frozen_app() and platform_key in UPDATE_PLATFORM_ARTIFACT_TYPES
         ),
@@ -2385,16 +2389,28 @@ def _launch_windows_update_helper(artifact_path: Path, artifact_type: str) -> di
     # Policy or antivirus can kill PowerShell before the helper's first log line;
     # then keep this app running instead of shutting down with nothing to reopen it.
     deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and not log_path.exists():
+    while not log_path.is_file() and time.monotonic() < deadline:
         if process.poll() is not None:
-            raise AppUpdateError(
-                "update_installer_launch_failed",
-                "업데이트를 시작하지 못했습니다.",
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-                recovery_steps=["‘다운로드 열기’로 새 설치파일을 받아 설치해 주세요."],
-                detail=f"update helper exited with code {process.returncode} before writing {log_path.name}",
-            )
+            break
         time.sleep(0.1)
+    if not log_path.is_file():
+        exit_code = process.poll()
+        if exit_code is None:
+            detail = f"update helper did not write {log_path.name} within 5 seconds"
+            try:
+                process.terminate()
+                process.wait(timeout=1)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                _log_operation_exception("stop_unready_update_helper", exc)
+        else:
+            detail = f"update helper exited with code {exit_code} before writing {log_path.name}"
+        raise AppUpdateError(
+            "update_installer_launch_failed",
+            "업데이트를 시작하지 못했습니다.",
+            status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            recovery_steps=["‘다운로드 열기’로 새 설치파일을 받아 설치해 주세요."],
+            detail=detail,
+        )
     return {"platform": "windows", "targetName": executable.name, "restartScheduled": True}
 
 

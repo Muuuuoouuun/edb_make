@@ -70,11 +70,11 @@ class TestDevUiCopy(unittest.TestCase):
         for kept in (
             "{smartMove ? '켜짐' : '꺼짐'}", "스마트 이동을 켜면:", "`예상 ${previewEstimate.classinPageCount}쪽`",
             "{tileClassinStartPage}–{tileClassinEndPage}쪽", "it.step === 's3' ? '고화질'",
-            ">쪽 맞춤</button>", "<strong>EDB 제작</strong>", "'신고 보내기'", 'aria-label="실행 취소"',
+            ">쪽 맞춤</button>", "<strong>EDB 제작하기</strong>", "'신고 보내기'", 'aria-label="실행 취소"',
             "'이름 없는 수업'", 'placeholder="수업 이름으로 검색"', "'기본 간격은 ClassIn 쪽 경계에 맞춥니다.'",
             "{Icon.crop} 영역 넓히기", "[['crop','영역 조정'],['split','수동 자르기']]", "{Icon.pen} 수동 자르기",
-            "disabled={busy || !changed}>원래 영역으로</button>", "onClick={onCancel}>{Icon.arrowLeft} 취소</button>",
-            "01 · 새 수업", "${ALTERNATE_MODIFIER_NAME} 키와 위아래 방향키로",
+            "disabled={busy || !changed}>원래 영역으로</button>", 'aria-label="영역 편집 취소" aria-keyshortcuts="Escape" onClick={onCancel}',
+            "어떤 자료로 시작할까요?", "${ALTERNATE_MODIFIER_NAME} 키와 위아래 방향키로",
         ):
             self.assertIn(kept, APP, kept)
 

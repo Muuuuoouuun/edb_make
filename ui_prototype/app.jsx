@@ -140,8 +140,6 @@ function initialTweakValues(){
     boardColor: readStoredPreference(BOARD_COLOR_KEY, TWEAK_DEFAULTS.boardColor, value => BOARD_COLORS.includes(value)),
   };
 }
-const ACCENT_LABELS = { '#2f6fed': '파랑', '#6d3df0': '보라', '#1f7a4a': '초록', '#d97757': '주황' };
-
 const SAMPLE_NAMES = [
   '원과 접선의 성질', '근의 공식 유도', '삼각비 특수각 표', '이차함수 그래프', '닮음 도형 예제',
   '영어 24번 지문', '함수의 극한', '미분계수의 정의', '적분 기본 정리', '벡터 내적 활용',
@@ -294,8 +292,6 @@ const applySelectionClick = REORDER_HELPERS.applySelectionClick || ((orderedIds,
   }
   return { selectedIds: [id], anchorId: id };
 });
-const selectAllItems = REORDER_HELPERS.selectAllItems || (orderedIds => (orderedIds || []).map(String));
-const clearItemSelection = REORDER_HELPERS.clearItemSelection || (() => []);
 const selectionKeyboardCommand = REORDER_HELPERS.selectionKeyboardCommand || ((orderedIds, selectedIds, anchorId, focusId, key, modifiers = {}) => {
   const ids = (orderedIds || []).map(String);
   if ((modifiers.ctrlKey || modifiers.metaKey) && String(key).toLowerCase() === 'a') {
@@ -393,7 +389,6 @@ const RECENT_SESSIONS_COLLAPSED_KEY = 'edb.recentSessionsCollapsed';
 const RECENT_SESSIONS_PAGE_SIZE = 5;
 const RIGHT_PANEL_TAB_KEY = 'edb.rightPanel.tab';
 const ADVANCED_SETTINGS_OPEN_KEY = 'edb.rightPanel.advancedSettingsOpen';
-const BOARD_LAYOUT_OPEN_KEY = 'edb.rightPanel.boardLayoutOpen';
 const BOARD_COLOR_KEY = 'edb.boardColor';
 const DARK_MODE_KEY = 'edb.darkMode';
 const RIGHT_PANEL_TABS = ['item', 'placement', 'board'];
@@ -434,13 +429,10 @@ function useStoredPreference(key, fallback, isValid){
   useEffect(() => { writeStoredPreference(key, value); }, [key, value]);
   return [value, setValue];
 }
-const SIDE_PANEL_TAB_KEY = 'edb.sidePanelTab';
 const LEFT_RAIL_COLLAPSED_KEY = 'edb.leftRailCollapsed';
 const BOARD_PAGE_GUIDES_KEY = 'edb.boardPageGuides';
 // .stage-scroll has 26px top padding; keep ~8px of the previous page visible.
 const BOARD_PAGE_SCROLL_OFFSET_PX = 18;
-const BOARD_PAGE_PROBE_PX = 48;
-const SIDE_PANEL_TABS = ['item', 'placement', 'board'];
 const SETTINGS_SECTIONS_OPEN_KEY = 'edb.settingsSectionsOpen';
 const SETTINGS_SECTIONS_DEFAULT_OPEN = { layout: true, color: true, batch: true, upload: false, keys: false, update: false };
 const EMPTY_MANUAL_CROP = Object.freeze({
@@ -737,20 +729,6 @@ function serializeManualSplitRegions(regions){
       title: region.title || manualSplitTitle(index),
     };
   });
-}
-
-function manualSplitBoxesOverlap(a, b){
-  const aBox = a?.bbox || {};
-  const bBox = b?.bbox || {};
-  const aLeft = finiteNumber(aBox.left, 0);
-  const aTop = finiteNumber(aBox.top, 0);
-  const aRight = aLeft + Math.max(0, finiteNumber(aBox.width, 0));
-  const aBottom = aTop + Math.max(0, finiteNumber(aBox.height, 0));
-  const bLeft = finiteNumber(bBox.left, 0);
-  const bTop = finiteNumber(bBox.top, 0);
-  const bRight = bLeft + Math.max(0, finiteNumber(bBox.width, 0));
-  const bBottom = bTop + Math.max(0, finiteNumber(bBox.height, 0));
-  return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
 }
 
 function manualSplitHasOverlaps(regions){
@@ -2136,7 +2114,7 @@ function OriginalCornerLoupe({page,box}){
     <div className="original-loupe-window"><img src={page.sourceImageUri} loading="lazy" decoding="async" draggable={false} alt="선택 영역 모서리 확대" style={{width:page.width*scale,height:page.height*scale,left:60-x*scale,top:60-y*scale}}/><i/></div>
     <small>오른쪽 아래 모서리 · 4배</small></div>;
 }
-function OriginalEditToolbar({mode,onModeChange,onCancel,layout,onLayoutChange,disabled,multi,sourceLabel}){
+function OriginalEditToolbar({mode,onModeChange,layout,onLayoutChange,disabled,multi,sourceLabel,escapeSelects}){
   const toolbarRef=useRef(null);
   useLayoutEffect(()=>{
     const toolbar=toolbarRef.current,wrap=toolbar?.closest('.review-wrap');
@@ -2146,11 +2124,10 @@ function OriginalEditToolbar({mode,onModeChange,onCancel,layout,onLayoutChange,d
     return()=>{observer.disconnect();wrap.style.removeProperty('--original-toolbar-height');};
   },[]);
   return <div ref={toolbarRef} className="original-edit-toolbar">
-    <button type="button" className="btn" disabled={disabled} onClick={onCancel}>{Icon.arrowLeft} 취소</button>
     <div className="original-edit-title"><strong>원본 편집</strong><small title={sourceLabel}>{sourceLabel || (multi?'여러 영역을 한 지문으로':'원본에서 범위를 바로 조절하세요')}</small></div>
     {!multi && <div className="original-mode-tabs" role="group" aria-label="원본 편집 작업">{[['crop','영역 조정'],['split','수동 자르기']].map(([value,label])=><button type="button" key={value} aria-pressed={mode===value} disabled={disabled} onClick={()=>onModeChange(value)}>{label}</button>)}</div>}
     <div className="original-layout-tabs" role="group" aria-label="원본 편집 도구 배치">{[['fixed','고정 패널'],['floating','플로팅']].map(([value,label])=><button type="button" key={value} aria-pressed={layout===value} onClick={()=>onLayoutChange(value)}>{label}</button>)}</div>
-    <small className="original-toolbar-help"><kbd>Esc</kbd> {mode==='split'?'선택·이동':'취소'} · <kbd>Enter</kbd> 적용 · Shift+방향키 10px</small>
+    <small className="original-toolbar-help"><kbd>Esc</kbd> {escapeSelects?'선택·이동':'설정으로'} · <kbd>Enter</kbd> 적용 · Shift+방향키 10px</small>
   </div>;
 }
 
@@ -3670,15 +3647,6 @@ function SessionRecognitionAction({ onRecognizeSession, canRecognizeSession, rec
   );
 }
 
-function ReviewToolbarGroup({ label, className = '', ariaLabel, children }){
-  return (
-    <div className={`review-toolbar-group ${className}`.trim()} role="group" aria-label={ariaLabel || label}>
-      <span className="review-toolbar-group-label">{label}</span>
-      <div className="review-toolbar-group-content">{children}</div>
-    </div>
-  );
-}
-
 function ReviewFilterTabs({ options, value, onChange }){
   return (
     <div className="review-filters" role="group" aria-label="검수 상태 필터">
@@ -3728,7 +3696,7 @@ function nextUnresolvedReviewTargetAfter(session, anchorPageId, { includeAnchorP
 function ReviewStage({
   session, items, activeId, setActive, mutateSession, retryAiSession, mutating,
   aiAvailable, aiBusy, onConfirm, reviewFocus, onEnhanceImage, imageEnhanceBusy,
-  onEditorModeChange, onOpenBoard, selectedIds, setSelectedIds, reviewUi, setReviewUi,
+  onEditorModeChange, onOpenBoard, onReturnToSettings, selectedIds, setSelectedIds, reviewUi, setReviewUi,
   onRecognizeSession, canRecognizeSession, recognitionDisabledReason, sourcePageCount = 0, sessionEditState,
   onManualSplitFlowDone, onEditScopeChange,
 }){
@@ -4503,7 +4471,7 @@ function ReviewStage({
 
   const cancelManualPageSplit = () => {
     const regionCount = (manualSplit?.regions || []).length;
-    if (regionCount && !window.confirm(`적용하지 않은 영역 ${regionCount}개가 사라집니다. 편집을 닫을까요?\n취소를 누르면 계속 편집할 수 있어요.`)) return;
+    if (regionCount && !window.confirm(`적용하지 않은 영역 ${regionCount}개가 사라집니다. 편집을 닫을까요?\n취소를 누르면 계속 편집할 수 있어요.`)) return false;
     const wasGuided = !!manualSplit?.guided;
     manualSplitDragRef.current = null;
     manualSplitCommitRef.current = false;
@@ -4515,6 +4483,7 @@ function ReviewStage({
       setGuidedSplitPageIds([]);
       onManualSplitFlowDone?.();
     }
+    return true;
   };
 
   const setManualSplitMode = (mode) => {
@@ -5056,14 +5025,15 @@ function ReviewStage({
   const cancelBoxEdit = () => {
     // Areas drawn in the 수동 자르기 tab wait in originalModeDrafts and close with the editor.
     const draftRegionCount = (originalModeDrafts.current.split?.regions || []).length;
-    if (draftRegionCount && !window.confirm(`적용하지 않은 영역 ${draftRegionCount}개가 사라집니다. 편집을 닫을까요?\n취소를 누르면 계속 편집할 수 있어요.`)) return;
-    // A single 영역 조정 closes on Esc ('Esc 취소'); several passage areas are worth a question.
+    if (draftRegionCount && !window.confirm(`적용하지 않은 영역 ${draftRegionCount}개가 사라집니다. 편집을 닫을까요?\n취소를 누르면 계속 편집할 수 있어요.`)) return false;
+    // A single 영역 조정 closes on Esc; several passage areas are worth a question.
     if (boxEdit?.multi && !boxEditSegmentsEqual(boxEdit.originalSegments, boxEdit.segments)
-      && !window.confirm('적용하지 않은 영역 변경이 사라집니다. 편집을 닫을까요?\n취소를 누르면 계속 편집할 수 있어요.')) return;
+      && !window.confirm('적용하지 않은 영역 변경이 사라집니다. 편집을 닫을까요?\n취소를 누르면 계속 편집할 수 있어요.')) return false;
     boxEditDragRef.current = null;
     boxEditCommitRef.current = false;
     setBoxEditDraftBox(null);
     setBoxEdit(null);
+    return true;
   };
   const resetBoxEdit = () => {
     boxEditDragRef.current = null;
@@ -5282,11 +5252,6 @@ function ReviewStage({
     setReviewFilter('all');
     setSelectedIds(new Set(ids));
     if (setActive) setActive(ids[0]);
-  };
-  const selectVisibleProblems = () => {
-    if (!visibleReviewScope.problemIds.length) return;
-    setSelectedIds(new Set(visibleReviewScope.problemIds));
-    if (setActive) setActive(visibleReviewScope.problemIds[0]);
   };
   const scrollReviewPageIntoView = useCallback((pageId, targetId = '') => {
     const normalizedPageId = String(pageId || '').trim();
@@ -5574,7 +5539,8 @@ function ReviewStage({
       if (evt.defaultPrevented || evt.isComposing || evt.keyCode === 229) return;
       if (evt.target?.closest?.('dialog[open], [role="dialog"][aria-modal="true"]')) return;
       if (isEditableKeyboardTarget(evt.target)) return;
-      if (evt.target?.closest?.('#workspace-rail, #workspace-panel, .rail-selection-popup')) return;
+      if (evt.target?.closest?.('#workspace-rail, .rail-selection-popup')) return;
+      if (evt.key !== 'Escape' && evt.target?.closest?.('#workspace-panel')) return;
       if (evt.repeat && (evt.key === 'Enter' || evt.key === 'Escape')) {
         evt.preventDefault();
         return;
@@ -5584,7 +5550,7 @@ function ReviewStage({
         evt.preventDefault();
         // Like 수동 자르기 (Esc → 선택): leave 영역 추가 first, close the editor on the next Esc.
         if (boxEdit.addingSegment) toggleBoxEditAddSegment();
-        else cancelBoxEdit();
+        else if (cancelBoxEdit()) onReturnToSettings?.();
       } else if (evt.key === 'Enter') {
         // Enter activates focused buttons; Ctrl/Command+Enter explicitly applies.
         if (!primaryModifier && evt.target?.closest?.('button, a, summary, [role="button"]')) return;
@@ -5611,7 +5577,7 @@ function ReviewStage({
     };
     window.addEventListener('keydown', onBoxEditKeyDown);
     return () => window.removeEventListener('keydown', onBoxEditKeyDown);
-  }, [boxEdit, mutating, applyBoxEdit, nudgeBoxEditSelection]);
+  }, [boxEdit, mutating, applyBoxEdit, nudgeBoxEditSelection, onReturnToSettings]);
 
   useLayoutEffect(() => {
     const wrap = reviewWrapRef.current;
@@ -5744,12 +5710,25 @@ function ReviewStage({
   }, [clampReviewBox]);
 
   useEffect(() => {
+    if (reviewEditorActive || guidedSplitPending || mutating) return undefined;
+    const onReviewEscape = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229) return;
+      if (isEditableKeyboardTarget(event.target) || event.target?.closest?.('dialog[open], [role="dialog"][aria-modal="true"], .rail-selection-popup')) return;
+      event.preventDefault();
+      onReturnToSettings?.();
+    };
+    window.addEventListener('keydown', onReviewEscape);
+    return () => window.removeEventListener('keydown', onReviewEscape);
+  }, [reviewEditorActive, guidedSplitPending, mutating, onReturnToSettings]);
+
+  useEffect(() => {
     if (!manualSplit) return undefined;
     const onKeyDown = (evt) => {
       if (evt.defaultPrevented || evt.isComposing || evt.keyCode === 229) return;
       if (evt.target?.closest?.('dialog[open], [role="dialog"][aria-modal="true"]')) return;
-      // The rail and side panel stay usable beside the editor; their keys are theirs.
-      if (evt.target?.closest?.('#workspace-rail, #workspace-panel, .rail-selection-popup')) return;
+      // The side panel keeps its own editing shortcuts but shares the Escape exit.
+      if (evt.target?.closest?.('#workspace-rail, .rail-selection-popup')) return;
+      if (evt.key !== 'Escape' && evt.target?.closest?.('#workspace-panel')) return;
       const isFormControl = isEditableKeyboardTarget(evt.target);
       const key = manualSplitShortcutKey(evt);
       const primaryModifier = evt.ctrlKey || evt.metaKey;
@@ -5766,9 +5745,10 @@ function ReviewStage({
       if (mutating) return;
       if (evt.key === 'Escape') {
         evt.preventDefault();
-        cancelManualSplitGesture();
-        setManualSplitMode('select');
-        if (isFormControl) evt.target.blur?.();
+        if (cancelManualSplitGesture() || manualSplit.mode !== 'select' || isFormControl) {
+          setManualSplitMode('select');
+          if (isFormControl) evt.target.blur?.();
+        } else if (cancelManualPageSplit()) onReturnToSettings?.();
         return;
       }
       if (isFormControl) return;
@@ -5855,7 +5835,7 @@ function ReviewStage({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [manualSplit, mutating, manualSplitPage, manualSplitShortcutHelpOpen]);
+  }, [manualSplit, mutating, manualSplitPage, manualSplitShortcutHelpOpen, onReturnToSettings]);
 
   if (!pages.length) {
     return (
@@ -5903,7 +5883,17 @@ function ReviewStage({
   );
 
   useEffect(()=>{ if (!reviewEditorActive) originalModeDrafts.current={crop:null,split:null}; },[reviewEditorActive]);
-  const originalToolbar = reviewEditorActive ? <OriginalEditToolbar mode={manualSplit?'split':'crop'} onModeChange={switchOriginalMode} onCancel={manualSplit?cancelManualPageSplit:cancelBoxEdit} layout={originalLayout} onLayoutChange={setOriginalLayout} disabled={mutating} sourceLabel={(() => { const page=manualSplitPage || pages.find(p=>p.id===boxEdit?.pageId); return page ? sourcePageHeading(page,reviewPageLookup.get(page.id)?.index || 0) : ''; })()} multi={boxEdit?.multi || (manualSplit && manualSplit.selectionProblemIds.length!==1)}/> : null;
+  const originalPage = manualSplitPage || reviewPageLookup.get(boxEdit?.pageId)?.page;
+  const originalToolbar = reviewEditorActive ? <OriginalEditToolbar
+    mode={manualSplit ? 'split' : 'crop'}
+    onModeChange={switchOriginalMode}
+    layout={originalLayout}
+    onLayoutChange={setOriginalLayout}
+    disabled={mutating}
+    sourceLabel={originalPage ? sourcePageHeading(originalPage, reviewPageLookup.get(originalPage.id)?.index || 0) : ''}
+    multi={boxEdit?.multi || (manualSplit && manualSplit.selectionProblemIds.length !== 1)}
+    escapeSelects={boxEdit?.addingSegment || (manualSplit && manualSplit.mode !== 'select')}
+  /> : null;
   const actionBar = boxEdit ? (
     <div className="review-actionbar box-edit-actionbar">
       <span className="count-chip">{boxEdit.multi ? '지문 영역 합치기' : '영역 조정'}</span>
@@ -9554,7 +9544,7 @@ function BoardStage({
               onClick={() => estimateDetailsOpen ? closeEstimateDetails() : setEstimateDetailsOpen(true)}>
               <span className="stage-estimate-copy">
               <span className="stage-estimate-primary" title="현재 배치 기준 예상 분량입니다. 내보내기 결과와 다를 수 있습니다.">
-                <span className="stage-estimate-brand">ClassIn </span>전체 {previewEstimate.classinPageCount}쪽
+                전체 {previewEstimate.classinPageCount}쪽
               </span>
               {previewEstimate.active && (
                 <span className="stage-estimate-selection">
@@ -9700,6 +9690,7 @@ function BoardStage({
               {`빈 쪽 ${boardDropTarget.pages}개 추가 · 순서는 그대로 · 순서 이동은 ${ALTERNATE_MODIFIER_LABEL}+드래그`}
             </div>}
 
+            {items.length > 0 && <>
             <div
               className="stage-scroll"
               ref={scrollRef}
@@ -9793,8 +9784,7 @@ function BoardStage({
                     tileRefs={tileRefs} handlersRef={boardTileHandlersRef} />;
                 })}
 
-                {/* end slot */}
-                <div
+                {!importBusy && <div
                   className="stage-tile-end"
                   onClick={addSample}
                   style={{ top: layout.endTop, height: layout.endH }}
@@ -9806,7 +9796,7 @@ function BoardStage({
                       ? `예상 ${previewEstimate.classinPageCount}쪽`
                       : '자동 계산'}
                   </small>
-                </div>
+                </div>}
               </div>
             </div>
 
@@ -9834,6 +9824,7 @@ function BoardStage({
                 onClick={() => goToPage(visibleCurrentPage + 1)}
               >{Icon.arrowDown}</button>
             </div>
+            </>}
 
             <div className="vignette" />
           </div>
@@ -10201,7 +10192,7 @@ function HomeDashboard({
           <div className="home-hero-badge">ClassIn EDB · 수업 준비</div>
           <h1 id="home-start-title" className="home-hero-title">수업 자료를{' '}<br />칠판으로</h1>
           <p className="home-hero-lead">
-            시험지와 교재를 올리고, 문제를 확인하고,<br />나만의 수업 칠판을 완성하세요.
+            시험지와 교재를 올리고, 문제를 확인하고,{' '}<br />나만의 수업 칠판을 완성하세요.
           </p>
         </div>
 
@@ -10252,19 +10243,19 @@ function HomeDashboard({
           className={`home-hero-dropzone ${dropActive ? 'is-active' : ''}`}
           onClick={onUpload}
           aria-label="자료 파일 선택"
-          aria-describedby="home-upload-help"
+          aria-describedby="home-upload-method home-upload-formats home-upload-help"
         >
           <span className="home-dropzone-icon" aria-hidden="true">
             {Icon.upload}
           </span>
           <span className="home-dropzone-text">
             <strong>{dropActive ? '여기에 놓으면 자료가 담겨요' : '끌어다 놓거나 클릭하세요'}</strong>
-            <span>{`선택한 방식: ${activeHomeMethod[1]} · 파일당 512MB · 한 번에 총 2GB`}</span>
+            <span id="home-upload-method">{`선택한 방식: ${activeHomeMethod[1]} · 파일당 512MB · 한 번에 총 2GB`}</span>
           </span>
           <span className="btn primary home-upload-btn" aria-hidden="true">
             {Icon.plus} 파일 선택
           </span>
-          <span className="home-format-badges" aria-label="지원 형식">
+          <span id="home-upload-formats" className="home-format-badges">
             <span className="home-format-badge badge-pdf">PDF</span>
             <span className="home-format-badge badge-hwp">HWP · HWPX</span>
             <span className="home-format-badge badge-img">PNG · JPG</span>
@@ -11006,19 +10997,16 @@ function SidePanel({
   const dragging = useRef(false);
   const wrapRef = useRef(null);
   const cropControlRef = useRef(null);
-  const panelTabRefs = useRef({});
   const consumedSettingsRequestRef = useRef(settingsRequest);
+  const focusedSettingsRequestRef = useRef(settingsRequest);
   // The empty home hides the panel; a settings request opens it on its own.
   const [homeSettingsOpen, setHomeSettingsOpen] = useState(false);
   useEffect(() => {
     if (!settingsRequest || consumedSettingsRequestRef.current === settingsRequest) return;
     consumedSettingsRequestRef.current = settingsRequest;
     setTab('board');
-    if (emptyHome) {
-      setHomeSettingsOpen(true);
-      // Keyboard users land in the settings they asked for, not back on ⋯.
-      window.requestAnimationFrame(() => document.getElementById('side-panel-board')?.focus({ preventScroll: true }));
-    } else if (typeof onRevealPanel === 'function') onRevealPanel();
+    if (emptyHome) setHomeSettingsOpen(true);
+    else onRevealPanel?.();
   }, [settingsRequest, setTab, emptyHome, onRevealPanel]);
   useEffect(() => {
     if (!emptyHome) setHomeSettingsOpen(false);
@@ -11031,6 +11019,11 @@ function SidePanel({
   };
   const panelVisible = !emptyHome || homeSettingsOpen;
   const settingsTabActive = tab === 'board';
+  useLayoutEffect(() => {
+    if (!panelVisible || !settingsTabActive || !settingsRequest || focusedSettingsRequestRef.current === settingsRequest) return;
+    focusedSettingsRequestRef.current = settingsRequest;
+    document.getElementById('side-panel-board')?.focus({ preventScroll: true });
+  }, [panelVisible, settingsTabActive, settingsRequest]);
   const selectedPanelItems = (items || []).filter(candidate => selectedIds?.has?.(String(candidate.id)));
   const multiSelectionCount = selectedPanelItems.length > 1 ? selectedPanelItems.length : 0;
   const multiSelectionSteps = Array.from(new Set(selectedPanelItems.map(candidate => candidate.step)));
@@ -11041,20 +11034,6 @@ function SidePanel({
       .find(candidate => candidate.reviewStatus === 'check_needed' || candidate.reviewStatus === 'failed') || null
     : null;
   const panelBusy = Boolean(mutating || sessionEditState?.busy);
-  const handlePanelTabKeyDown = (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const index = RIGHT_PANEL_TABS.indexOf(tab);
-    const nextIndex = event.key === 'Home' ? 0
-      : event.key === 'End' ? RIGHT_PANEL_TABS.length - 1
-        : event.key === 'ArrowRight' ? (index + 1) % RIGHT_PANEL_TABS.length
-          : event.key === 'ArrowLeft' ? (index + RIGHT_PANEL_TABS.length - 1) % RIGHT_PANEL_TABS.length
-            : null;
-    if (nextIndex === null) return;
-    event.preventDefault();
-    const nextTab = RIGHT_PANEL_TABS[nextIndex];
-    setTab(nextTab);
-    panelTabRefs.current[nextTab]?.focus();
-  };
   const hangulDiagnostics = runtimeDiagnostics?.hangul || null;
   const hangulStatusMeta = hangulRuntimeStatusMeta(hangulDiagnostics);
   const hangulToolRows = hangulRuntimeToolRows(hangulDiagnostics);
@@ -12300,14 +12279,8 @@ function SidePanel({
             )}
           </div>
 
-          {view !== 'review' && !!item && (
+          {showItemConfirmBar && (
           <div className="tab-foot">
-            {/* The whole-session figure policy stays reachable for saved items. */}
-            <FigureColorToggle checked={items.every(keepsFigureColors)} busy={panelBusy || !session || !items.length}
-              label="전체 자료 속 그림 원본 유지"
-              note={items.some(keepsFigureColors) && !items.every(keepsFigureColors) ? '일부 자료는 배경 제거 중 · 전체 설정 변경' : '전체 자료에 즉시 저장 · 칠판용 방식에 적용'}
-              onChange={enabled => mutateSession?.('preserve-media', { problemIds: items.map(candidate => candidate.id), mode: enabled ? 'auto' : 'off' })} />
-            {showItemConfirmBar && <>
             {remainingReviewItems.length>0 ? <label className={`inspector-remaining-card ${bulk?'on':''}`}>
               <span className="inspector-remaining-icon">{Icon.check}</span><span><strong>남은 {remainingReviewItems.length}개에도 적용</strong><small>‘{stepLabel(item.step)}’ 방식으로 함께 확인</small></span>
               <input type="checkbox" role="switch" checked={bulk} disabled={panelBusy} onChange={e=>setBulk(e.target.checked)} aria-label={`남은 확인 대상 ${remainingReviewItems.length}개에도 적용`}/>
@@ -12334,7 +12307,6 @@ function SidePanel({
             >
               {Icon.check} {mutating ? '저장 중…' : itemNeedsCheck ? (bulk && remainingReviewItems.length ? `${remainingApplyIds.length}개 확인·적용` : '확인 완료') : '변경 저장'}
             </button>
-            </>}
           </div>
           )}
         </>
@@ -13488,19 +13460,6 @@ function PendingFilePreview({ file, queueBusy, processQueuedFiles, onPreviewErro
 
 // ─── backend helpers ──────────────────────────────────────────────────────
 
-function fileToBase64(file){
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const comma = result.indexOf(',');
-      resolve(comma >= 0 ? result.slice(comma + 1) : result);
-    };
-    reader.onerror = () => reject(reader.error || new Error('file read failed'));
-    reader.readAsDataURL(file);
-  });
-}
-
 const MAX_EXPORT_FILE_BYTES = 512 * 1024 * 1024;
 const MAX_EXPORT_BATCH_BYTES = 2 * 1024 * 1024 * 1024;
 
@@ -13783,46 +13742,6 @@ function confirmedItemState(item){
     statusReason: '',
     retryable: false,
   };
-}
-
-function confirmedProblemState(problem){
-  return {
-    ...problem,
-    riskFlags: [],
-    risk_flags: [],
-    reviewStatus: 'normal',
-    review_status: 'normal',
-    parseFailed: false,
-    parse_failed: false,
-  };
-}
-
-function markSessionProblemsConfirmed(rawSession, targetIds){
-  const snapshot = cloneSession(rawSession);
-  if (!snapshot || !Array.isArray(snapshot.problems)) return snapshot;
-  const confirmedIds = new Set([...targetIds].filter(Boolean));
-  snapshot.problems = snapshot.problems.map(problem => (
-    confirmedIds.has(problem?.id) ? confirmedProblemState(problem) : problem
-  ));
-
-  if (Array.isArray(snapshot.pages)) {
-    const byId = new Map(snapshot.problems.map(problem => [problem.id, problem]));
-    snapshot.pages = snapshot.pages.map(page => {
-      const problemIds = page.problemIds || page.problem_ids || [];
-      const pageProblems = problemIds.map(id => byId.get(id)).filter(Boolean);
-      const pageIsConfirmed = pageProblems.length > 0
-        && pageProblems.every(problem => deriveProblemStatus(problem) === 'normal');
-      if (!pageIsConfirmed) return page;
-      return {
-        ...page,
-        riskFlags: [],
-        risk_flags: [],
-        reviewStatus: 'normal',
-        review_status: 'normal',
-      };
-    });
-  }
-  return snapshot;
 }
 
 function materializeSessionForItems(
@@ -15793,11 +15712,6 @@ function collectReviewTargetStatusCounts(targets){
   return counts;
 }
 
-function countActionableReviewMatches(session, actionableRiskFlagCounts, failedCount = 0){
-  const matched = collectActionableReviewProblemIds(session, actionableRiskFlagCounts);
-  return Math.max(matched.size, Math.max(0, Number(failedCount) || 0));
-}
-
 function collectPassageGroupSummary(session){
   const groups = new Map();
   const problems = Array.isArray(session?.problems) ? session.problems : [];
@@ -16072,7 +15986,6 @@ function sessionReviewSummary(session){
   const fallbackRiskFlagCounts = collectRiskFlagCounts(session);
   const riskFlagCounts = fallbackRiskFlagCounts;
   const actionableRiskFlagCounts = filterActionableRiskFlagCounts(riskFlagCounts, { hwpCountsMatch: hasHwpCountMatch(raw) });
-  const actionableReviewProblemIds = collectActionableReviewProblemIds(session, actionableRiskFlagCounts);
   const reviewTargets = collectReviewTargets(session, actionableRiskFlagCounts);
   const unresolvedReviewTargets = reviewTargets.filter(target => target.status !== 'normal');
   const unresolvedReviewProblemIds = new Set(unresolvedReviewTargets.map(target => target.id));
@@ -16248,20 +16161,6 @@ function reviewFlowState(reviewSummary){
     reviewed: Math.max(0, total - remaining),
     complete: total > 0 && remaining === 0,
   };
-}
-
-function recognitionReviewNeedsAttention(session){
-  const summary = sessionReviewSummary(session);
-  return (
-    (summary.unresolvedReviewProblemIds || []).length > 0
-    || Number(summary.actionableNeedsReviewCount) > 0
-    || Number(summary.passageReviewItemCount) > 0
-  );
-}
-
-function resolveRecognitionReviewDestination(session, destination){
-  if (destination !== 'review-needed') return destination;
-  return recognitionReviewNeedsAttention(session) ? destination : 'review-all';
 }
 
 function publishReviewWarningMessage(session, publishReviewSummary){
@@ -18233,6 +18132,11 @@ function App(){
     setView('board');
     setReviewFocus(null);
   }, []);
+  const returnFromReviewToSettings = useCallback(() => {
+    finishManualSplitFlow();
+    setMobilePane('panel');
+    setSettingsRequest(previous => previous + 1);
+  }, [finishManualSplitFlow]);
   useEffect(() => {
     if (view !== 'review') {
       setReviewEditorActive(false);
@@ -20886,7 +20790,6 @@ function App(){
       setItems(confirmationItems);
       setPublished(false);
     }
-    const beforeFlow = reviewFlowState(sessionReviewSummary(session));
     const nextSession = processingStep
       ? await mutateSession('confirm', { problemIds: [...confirmedIds] }, { items: confirmationItems })
       : await mutateSession('confirm', { problemIds: [...confirmedIds] });
@@ -21720,7 +21623,6 @@ function App(){
           />
           </div>
           {view === 'review' && <div className={`unified-source-editor ${reviewEditorActive ? 'is-editing' : ''}`}>
-            <button className="btn unified-source-close" hidden={reviewEditorActive} type="button" onClick={() => requestViewChange('board', { force: true })}>{Icon.arrowLeft} 편집 닫기</button>
           <ReviewStage
             session={session}
             items={items}
@@ -21738,6 +21640,7 @@ function App(){
             onEditorModeChange={handleSourceEditorMode}
             onEditScopeChange={setReviewEditScope}
             onOpenBoard={() => { setMobilePane('stage'); return requestViewChange('board'); }}
+            onReturnToSettings={returnFromReviewToSettings}
             selectedIds={selectedProblemIds}
             setSelectedIds={setSelectedProblemIds}
             reviewUi={reviewUi}

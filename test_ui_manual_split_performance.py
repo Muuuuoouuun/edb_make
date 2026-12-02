@@ -15,6 +15,8 @@ const sandbox={
   MANUAL_SPLIT_FAST_NUDGE_PX:10,MANUAL_SPLIT_NUDGE_PX:1,
   cancelManualSplitGesture:()=>calls.push('cancel'),
   setManualSplitMode:mode=>calls.push(mode),
+  cancelManualPageSplit:()=>{calls.push('close');return true},
+  onReturnToSettings:()=>calls.push('settings'),
   setManualSplitShortcutHelpOpen:value=>calls.push('help'),
   selectAllManualSplitRegions:()=>calls.push('all'),
   duplicateManualSplitSelected:()=>calls.push('duplicate'),
@@ -56,10 +58,13 @@ class TestManualSplitPerformance(unittest.TestCase):
         run_node(NODE_SETUP + r"""
         const sandbox={finiteNumber:(v,f)=>Number.isFinite(Number(v))?Number(v):f};
         vm.createContext(sandbox);
-        vm.runInContext(section('function manualSplitBoxesOverlap(', 'function manualSplitShortcutKey('),sandbox);
+        vm.runInContext(section('function manualSplitHasOverlaps(', 'function manualSplitShortcutKey('),sandbox);
         let seed=42;
         const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2**32};
-        const brute=boxes=>boxes.some((a,i)=>boxes.slice(i+1).some(b=>sandbox.manualSplitBoxesOverlap(a,b)));
+        const overlaps = (a, b) =>
+          Math.max(a.left, b.left) < Math.min(a.left + a.width, b.left + b.width)
+          && Math.max(a.top, b.top) < Math.min(a.top + a.height, b.top + b.height);
+        const brute = boxes => boxes.some((a, i) => boxes.slice(i + 1).some(b => overlaps(a.bbox, b.bbox)));
         for(let trial=0;trial<250;trial++) {
           const boxes=Array.from({length:30},()=>({bbox:{left:rand()*400,top:rand()*600,width:rand()*30,height:rand()*30}}));
           const snapshot=JSON.stringify(boxes);
@@ -104,4 +109,15 @@ class TestManualSplitPerformance(unittest.TestCase):
         let blurred=false;
         fire({key:'Escape',target:{tagName:'INPUT',blur(){blurred=true}}});
         assert.equal(blurred,true);assert.deepEqual(calls,['cancel','select']);
+        """)
+
+    def test_escape_leaves_selection_mode_only_after_the_current_gesture(self):
+        run_node(SHORTCUT_SETUP + r"""
+        sandbox.manualSplit.mode = 'select';
+        sandbox.cancelManualSplitGesture = () => true;
+        fire({key:'Escape'});
+        assert.deepEqual(calls,['select']);
+        sandbox.cancelManualSplitGesture = () => false;
+        fire({key:'Escape'});
+        assert.deepEqual(calls,['select','close','settings']);
         """)

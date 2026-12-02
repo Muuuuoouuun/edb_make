@@ -59,7 +59,6 @@ class TestUiReviewBulkConfirm(unittest.TestCase):
         on_confirm = source.split("const onConfirm = async (id, options = {}) => {", 1)[1]
         on_confirm = on_confirm.split("  const onPublish = async () => {", 1)[0]
 
-        self.assertIn("const beforeFlow = reviewFlowState(sessionReviewSummary(session));", on_confirm)
         self.assertIn("const afterFlow = reviewFlowState(sessionReviewSummary(nextSession));", on_confirm)
         self.assertIn("if (afterFlow.complete)", on_confirm)
         self.assertIn("requestViewChange('board', { force: true });", on_confirm)

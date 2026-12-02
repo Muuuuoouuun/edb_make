@@ -1,13 +1,15 @@
 # GitHub 업데이트 배포 연결
 
-갱신일: 2026-11-19. 업데이트 채널은 공개 저장소 `Muuuuoouuun/edb_make`의
+업데이트 채널은 공개 저장소 `Muuuuoouuun/edb_make`의
 GitHub Releases입니다. 설치된 앱은 로그인 없이 피드를 읽습니다. 그래서 게시된
 설치 파일은 누구나 받을 수 있습니다. GitHub Actions 산출물과 Draft 릴리스는
 앱이 읽을 수 없으므로 업데이트 주소로 쓰지 않습니다.
 
-2026-11-03 확인: 게시된 릴리스는 없습니다(모두 Draft). 등록된 repository
-secret도 없습니다. 버그 신고는 별도 서비스
-`https://reports.classin.cloud/v1/edb-reports`를 사용합니다.
+2026-12-02 기준 공개 Latest 릴리스는 없습니다. GitHub Actions의 저장소
+secret 목록에는 `EDB_UPDATE_PIN`이 등록되어 있습니다. 목록으로는 값과 형식을
+검증할 수 없습니다. 같은 목록에서 `EDB_QUALITY_GEMINI_API_KEY`는 확인되지
+않았으므로 공개 빌드 전 보호된 검증 환경에서 사용 가능 여부를 확인합니다.
+버그 신고는 별도 서비스 `https://reports.classin.cloud/v1/edb-reports`를 사용합니다.
 
 ## 주소는 워크플로가 만듭니다
 
@@ -34,8 +36,8 @@ Prerelease는 이 주소에 나오지 않습니다. 설치 파일과 manifest는
 
 ## 순서
 
-1. 저장소 **Settings → Secrets and variables → Actions**에 `EDB_UPDATE_PIN`을
-   등록합니다. PIN은 영문·숫자 4~12자리(대소문자 구분)이고, 저장소나 문서에 평문으로 적지 않습니다.
+1. 저장소 **Settings → Secrets and variables → Actions**의 `EDB_UPDATE_PIN`
+   등록 상태를 확인합니다. PIN은 영문·숫자 4~12자리(대소문자 구분)이고, 저장소나 문서에 평문으로 적지 않습니다.
    이 PIN이 없는 설치본은 자동 설치를 할 수 없고 `다운로드 열기`만 됩니다.
    그래서 `update_channel=true`인데 이 secret이 없으면 빌드가 첫 단계(Release quality gate)에서 멈춥니다.
    PIN은 수업 중 실수로 업데이트하는 일을 막는 잠금입니다. 보안 장치는 아닙니다.

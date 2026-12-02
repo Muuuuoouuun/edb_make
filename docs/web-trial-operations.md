@@ -6,6 +6,10 @@
 
 ## 1. 무엇이 어디서 도는가
 
+2026-12-02에 운영 주소의 `/api/health`가 `ready: true`를 반환하고 배포 커밋이 `classinkr-main/edb_make`의 `web-trial` 브랜치와 일치하는 것을 확인했다. 이 문서의 운영 설정은 해당 웹 체험판에 적용된다. [운영 상태](https://edb-parser-trial.vercel.app/api/health) · [검증한 브랜치](https://github.com/classinkr-main/edb_make/tree/web-trial)
+
+데스크톱 설치본은 `app_server.py`와 `ui_prototype/`으로 빌드한다. 업데이트 채널을 켠 설치본은 GitHub Releases에서 업데이트를 받는다. Vercel은 웹 체험판의 `trial_server.py`와 `public/`을 사용한다. 문항 파싱 코어는 두 경로가 공유한다. `.vercelignore`와 `vercel.json`에서 데스크톱 전용 서버, UI 및 설치 파일을 웹 배포 대상에서 제외한다. `reports_worker/`는 데스크톱의 버그 리포트 접수용 Cloudflare Worker로 별도 배포한다.
+
 | 구성 | 위치 | 역할 |
 |---|---|---|
 | 체험판 화면 `public/` | Vercel CDN | 업로드·결과·프리미엄 팝업. 함수를 거치지 않는다 |

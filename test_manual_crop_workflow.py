@@ -86,6 +86,7 @@ class TestManualCropWorkflow(TestCase):
           const regions=[{id:'saved'}];
           const sandbox={manualSplit:{mode,regions},manualSplitShortcutHelpOpen:false,mutating:false,
             useEffect: fn => fn(), manualSplitPage:{}, isEditableKeyboardTarget:()=>true,
+            onReturnToSettings:()=>{throw Error('Escape from a form field must keep the editor open')},
             window:{addEventListener:(_,fn)=>{handler=fn}},
             cancelManualSplitGesture:()=>cancellations++, setManualSplitMode:value=>{selectedMode=value},
           };

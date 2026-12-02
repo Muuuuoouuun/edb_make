@@ -3754,12 +3754,6 @@ def _is_trusted_pdf_text_marker_problem(problem: ProblemUnit, blocks: Sequence[C
     )
 
 
-def _append_problem_block_ids(target: list[str], values: Sequence[str]) -> None:
-    for value in values:
-        if value and value not in target:
-            target.append(value)
-
-
 def _passage_range_label(metadata: dict[str, Any]) -> str:
     passage_range = _passage_range_tuple(metadata)
     if passage_range is None:
@@ -6150,12 +6144,6 @@ def _passage_frame_edges(image: Image.Image) -> tuple[int, int] | None:
     ):
         return None
     return left, right
-
-
-def _passage_frame_center_x(image: Image.Image) -> float | None:
-    """Return the center of a strong left/right passage frame when present."""
-    edges = _passage_frame_edges(image)
-    return ((edges[0] + edges[1]) * 0.5) if edges is not None else None
 
 
 def _passage_frame_ink_span(image: Image.Image, x: int) -> tuple[int, int] | None:
