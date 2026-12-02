@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import unittest
 
-from test_ui_home_redesign import HOME_SETUP
 from test_ui_home_flows import NODE_SETUP, run_node
 
 
@@ -88,16 +87,14 @@ const mount = async () => { render(); effects[0](); await new Promise(setImmedia
 
 
 class TestUiProblemGallery(unittest.TestCase):
-    def test_home_extraction_choice_navigates_without_uploading_or_starting_edb(self):
-        run_node(HOME_SETUP + r"""
-        let galleryOpens = 0;
-        const tree = render({ onOpenGallery: () => galleryOpens++ });
-        const choices = withClass(tree, 'home-purpose-card');
-        assert.equal(choices.length, 2);
-        choices.find(choice => text(choice).includes('문제만 추출')).props.onClick();
-        assert.equal(galleryOpens, 1);
-        assert.equal(calls.upload, 0);
-        assert.equal(calls.sample, 0);
+    def test_extraction_route_opens_the_gallery_directly(self):
+        run_node(GALLERY_SETUP + r"""
+        sandbox.window = { location: { hash: '#extract' } };
+        const tree = sandbox.StartModeRouter();
+        assert.equal(tree.type, sandbox.ProblemGalleryApp);
+        tree.props.onBack();
+        assert.equal(sandbox.window.location.hash, '');
+        assert.deepEqual(requests, []);
         """)
 
     def test_filter_combines_source_search_and_review_flags(self):

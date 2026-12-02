@@ -9,30 +9,39 @@ from test_ui_sidebar_hierarchy import RENDER_SETUP, NODE_SETUP, run_node
 
 
 class TestSidePanelControls(unittest.TestCase):
-    def test_tab_keyboard_moves_selection_and_focus_without_consuming_other_keys(self) -> None:
+    def test_alt_digit_shortcuts_move_focus_to_the_selected_panel(self) -> None:
         run_node(NODE_SETUP + r"""
         const focused = [];
+        const selected = [];
+        let keydown;
+        let revealed = 0;
+        let prevented = 0;
         const sandbox = {
-          tab: 'item', RIGHT_PANEL_TABS: ['item', 'placement', 'board'],
-          panelTabRefs: { current: Object.fromEntries(['item', 'placement', 'board']
-            .map(tab => [tab, { focus: () => focused.push(tab) }])) },
-          setTab: tab => { sandbox.tab = tab; },
+          useEffect: effect => effect(),
+          window: {
+            addEventListener: (type, handler) => { if (type === 'keydown') keydown = handler; },
+            requestAnimationFrame: callback => callback(),
+          },
+          document: { getElementById: id => ({ focus: () => focused.push(id) }) },
+          setTab: tab => selected.push(tab),
+          onRevealPanel: () => { revealed++; },
         };
         vm.createContext(sandbox);
-        vm.runInContext(section('  const handlePanelTabKeyDown =', '  const hangulDiagnostics =')
-          + '\nglobalThis.pressTab = handlePanelTabKeyDown;', sandbox);
-        let prevented = 0;
-        const press = (key, extra = {}) => sandbox.pressTab({ key, preventDefault: () => prevented++, ...extra });
-        for (const [key, expected] of [['ArrowRight', 'placement'], ['ArrowRight', 'board'],
-          ['ArrowRight', 'item'], ['ArrowLeft', 'board'], ['Home', 'item'], ['End', 'board']]) {
-          press(key);
-          assert.equal(sandbox.tab, expected);
-          assert.equal(focused.at(-1), expected);
+        vm.runInContext(section('const RIGHT_PANEL_TAB_SHORTCUTS =', 'const isStoredBoolean =')
+          + section('function isEditableKeyboardTarget(', 'function resetItemPlacement(')
+          + section('  useEffect(() => {\n    const onKeyDown = (evt) => {\n      if (!evt.altKey', '  }, [setTab, onRevealPanel]);')
+          + '  }, [setTab, onRevealPanel]);', sandbox);
+        const press = (code, extra = {}) => keydown({ code, altKey: true, preventDefault: () => prevented++, ...extra });
+        for (const [code, tab] of [['Digit1', 'item'], ['Digit2', 'placement'], ['Digit3', 'board']]) {
+          press(code);
+          assert.equal(selected.at(-1), tab);
+          assert.equal(focused.at(-1), `side-panel-${tab}`);
         }
-        const before = prevented;
-        press('Tab'); press('Enter'); press('ArrowDown'); press('ArrowLeft', { altKey: true });
-        assert.equal(prevented, before);
-        assert.equal(sandbox.tab, 'board');
+        press('ArrowRight'); press('Digit1', { altKey: false }); press('Digit2', { ctrlKey: true });
+        press('Digit3', { target: { tagName: 'INPUT' } });
+        assert.equal(revealed, 3);
+        assert.equal(prevented, 3);
+        assert.equal(selected.length, 3);
         """)
 
     def test_inspector_sections_follow_selection_and_settings_open_as_dialog(self) -> None:

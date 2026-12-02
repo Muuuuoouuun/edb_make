@@ -295,7 +295,7 @@ def test_hwpx_gap_with_html_fallback_gets_teacher_copy():
     assert any("text extractor" in note for note in hangul["technicalNotes"])
 
 
-def test_hwp_settings_hide_tool_grid_and_home_pill_explains_the_action():
+def test_hwp_settings_explain_the_action_and_keep_diagnostics_off_the_home_screen():
     run_node(NODE_SETUP + r"""
     const sandbox = {};
     vm.createContext(sandbox);
@@ -304,5 +304,7 @@ def test_hwp_settings_hide_tool_grid_and_home_pill_explains_the_action():
     assert.equal(sandbox.hangulRuntimeSummary({ hwpReady: true, hwpxReady: true }), '바로 열기 가능');
     assert.equal(sandbox.hangulRuntimeSummary({ summary: '서버 문구' }), '서버 문구');
     assert.match(source, /<details>\s*<summary>자세한 정보<\/summary>\s*<div className="runtime-tool-grid">/);
-    assert.match(source, /title=\{hangulDiagnostics\?\.recommendedActions\?\.\[0\]\}>\s*한글\(HWP\): \{hangulMeta\.label\}/);
+    assert.match(source, /\{hangulDiagnostics\.recommendedActions\[0\]\}/);
+    const home = section('function HomeDashboard({', 'async function downloadPublishSummary(');
+    assert.doesNotMatch(home, /hangulDiagnostics|한글과컴퓨터 처리/);
     """)

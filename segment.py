@@ -1591,30 +1591,6 @@ def _looks_like_pdf_footer_text_line(text: Any, box: Box, image_height: int) -> 
     return any(token in lower for token in ("copyright", "저작권", "확인 사항", "답안지"))
 
 
-def _pdf_same_column_text_bottom_after_header(
-    text_lines: list[dict[str, Any]],
-    header_box: Box,
-    *,
-    left_bound: float,
-    right_bound: float,
-    image_height: int,
-) -> float | None:
-    bottoms: list[float] = []
-    for line in text_lines:
-        line_box = _marker_bbox(line)
-        if line_box is None or line_box.top <= header_box.top:
-            continue
-        line_center_x = (line_box.left + line_box.right) / 2.0
-        if not left_bound - 8.0 <= line_center_x <= right_bound + 8.0:
-            continue
-        if _looks_like_pdf_footer_text_line(line.get("text"), line_box, image_height):
-            continue
-        bottoms.append(line_box.bottom)
-    if not bottoms:
-        return None
-    return min(float(image_height), max(bottoms) + max(18.0, float(image_height) * 0.012))
-
-
 def _looks_like_pdf_page_header_text_line(text: Any, box: Box, image_height: int) -> bool:
     if box.top > float(image_height) * 0.12:
         return False
@@ -3931,12 +3907,6 @@ def _select_colored_problem_marker_offset(offsets: list[int], box: Box) -> float
             continue
         return float(offset)
     return float(start_offsets[-1])
-
-
-def _entry_has_colored_problem_marker(image: Image.Image, column_box: Box, entry: DocumentColumnEntry) -> bool:
-    box = entry[0]
-    offsets = _visual_problem_marker_offsets(image, column_box, box)
-    return _select_colored_problem_marker_offset(offsets, box) is not None
 
 
 def _merge_box_pair(first: Box, second: Box) -> Box:

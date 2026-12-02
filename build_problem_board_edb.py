@@ -3575,6 +3575,10 @@ def _problem_order_key(problem: ProblemUnit, block_by_id: dict[str, ContentBlock
         passage_range = _passage_range_tuple(problem.metadata)
         if passage_range is not None:
             return (0, passage_range[0], 0, problem.unit_id)
+    if _problem_is_question_material_unit(problem):
+        material_range = _passage_range_tuple(problem.metadata, "question_material_range")
+        if material_range is not None:
+            return (0, material_range[0], 0, problem.unit_id)
 
     raw_number = problem.metadata.get("problem_number")
     if isinstance(raw_number, int):
@@ -3750,12 +3754,6 @@ def _is_trusted_pdf_text_marker_problem(problem: ProblemUnit, blocks: Sequence[C
     )
 
 
-def _append_problem_block_ids(target: list[str], values: Sequence[str]) -> None:
-    for value in values:
-        if value and value not in target:
-            target.append(value)
-
-
 def _passage_range_label(metadata: dict[str, Any]) -> str:
     passage_range = _passage_range_tuple(metadata)
     if passage_range is None:
@@ -3814,6 +3812,10 @@ def _problem_has_number(problem: ProblemUnit) -> bool:
 
 def _problem_is_passage_fragment_unit(problem: ProblemUnit) -> bool:
     return str(problem.metadata.get("passage_role") or "").strip() == "passage_fragment"
+
+
+def _problem_is_question_material_unit(problem: ProblemUnit) -> bool:
+    return str(problem.metadata.get("passage_role") or "").strip() == "question_material_fragment"
 
 
 def _problem_allows_selective_media_preservation(problem: ProblemUnit) -> bool:
@@ -3900,7 +3902,7 @@ def _drop_pre_first_problem_headers(
     preserved_prefix = [
         problem
         for problem in problems[:first_numbered_index]
-        if _problem_is_passage_fragment_unit(problem)
+        if _problem_is_passage_fragment_unit(problem) or _problem_is_question_material_unit(problem)
     ]
     return preserved_prefix + problems[first_numbered_index:]
 
@@ -4175,7 +4177,9 @@ def _fill_missing_problem_numbers(problems: list[ProblemUnit]) -> None:
     fillable_indexes: list[int] = []
     numbers: list[int | None] = []
     for index, problem in enumerate(problems):
-        if _problem_is_passage_fragment_unit(problem):
+        # Shared material such as a nested [13~14] <보기> sits right before question
+        # 13; extrapolating backwards from 13 would mislabel it as question 12.
+        if _problem_is_passage_fragment_unit(problem) or _problem_is_question_material_unit(problem):
             continue
         fillable_indexes.append(index)
         raw = problem.metadata.get("problem_number")
@@ -4379,8 +4383,8 @@ def _drop_recovered_regions_inside(page: PageModel, region: Box) -> None:
     page.problems = kept_problems
 
 
-def _passage_range_tuple(metadata: dict[str, Any]) -> tuple[int, int] | None:
-    value = metadata.get("passage_range")
+def _passage_range_tuple(metadata: dict[str, Any], key: str = "passage_range") -> tuple[int, int] | None:
+    value = metadata.get(key)
     if not isinstance(value, dict):
         return None
     start = _coerce_int(value.get("start"))
@@ -5039,6 +5043,7 @@ def _demote_nested_passage_materials(
         metadata = problem.metadata
         metadata["question_material_range"] = {"start": nested_start, "end": nested_end}
         metadata["question_material_parent_group_id"] = parent_group_id
+        metadata["question_material_parent_range"] = {"start": parent_start, "end": parent_end}
         metadata["nested_passage_suppressed"] = True
         metadata["passage_role"] = "question_material_fragment"
         for key in (
@@ -6139,12 +6144,6 @@ def _passage_frame_edges(image: Image.Image) -> tuple[int, int] | None:
     ):
         return None
     return left, right
-
-
-def _passage_frame_center_x(image: Image.Image) -> float | None:
-    """Return the center of a strong left/right passage frame when present."""
-    edges = _passage_frame_edges(image)
-    return ((edges[0] + edges[1]) * 0.5) if edges is not None else None
 
 
 def _passage_frame_ink_span(image: Image.Image, x: int) -> tuple[int, int] | None:

@@ -1,11 +1,21 @@
 import json
 import tomllib
 import unittest
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 VERCEL = json.loads((PROJECT_ROOT / "vercel.json").read_text(encoding="utf-8"))
 PYPROJECT = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def _cli_upload_excludes() -> set[str]:
+    lines = (PROJECT_ROOT / ".vercelignore").read_text(encoding="utf-8").splitlines()
+    return {
+        pattern.lstrip("/") + ("*" if pattern.endswith("/") else "")
+        for line in lines
+        if (pattern := line.strip()) and not pattern.startswith("#")
+    }
 
 
 def _header(name: str) -> str:
@@ -45,21 +55,45 @@ class TestVercelConfig(unittest.TestCase):
             self.assertNotIn("memory", settings)
             self.assertLessEqual(settings["maxDuration"], 300)
 
-    def test_bundle_excludes_do_not_drop_runtime_modules(self):
+    def test_exclusions_keep_web_trial_files(self):
         pattern = VERCEL["functions"]["trial_server.py"]["excludeFiles"]
         self.assertTrue(pattern.startswith("{") and pattern.endswith("}"))
         entries = set(pattern[1:-1].split(","))
         self.assertIn("test_*.py", entries)
         for runtime_path in ("**/*.py", "*.py", "**/**", "*"):
             self.assertNotIn(runtime_path, entries)
-        runtime_modules = [
-            "trial_server.py", "trial_config.py", "trial_input.py", "trial_preview.py", "trial_quota.py",
-            "trial_turnstile.py", "problem_parser.py", "build_problem_board_edb.py", "structured_schema.py",
+        runtime_files = [
+            "trial_server.py", "trial_config.py", "trial_demo.py", "trial_input.py", "trial_preview.py",
+            "trial_quota.py", "trial_turnstile.py", "problem_parser.py", "build_problem_board_edb.py",
+            "structured_schema.py", "preprocess.py", "segment.py", "public/index.html",
+            "public/demo/index.html", "public/trial_logic.js", "pyproject.toml",
         ]
-        for module in runtime_modules:
-            self.assertTrue((PROJECT_ROOT / module).is_file(), module)
-            for entry in entries:
-                self.assertFalse(entry.endswith(".py") and not entry.startswith("test_") and module.endswith(entry.lstrip("*")), entry)
+        cli_excludes = _cli_upload_excludes()
+        for path in runtime_files:
+            with self.subTest(path=path):
+                self.assertTrue((PROJECT_ROOT / path).is_file())
+                self.assertFalse(any(fnmatchcase(path, pattern) for pattern in entries | cli_excludes))
+
+    def test_desktop_files_are_excluded_from_upload_and_function_bundle(self):
+        pattern = VERCEL["functions"]["trial_server.py"]["excludeFiles"]
+        function_excludes = set(pattern[1:-1].split(","))
+        cli_excludes = _cli_upload_excludes()
+        desktop_files = (
+            "app_server.py",
+            "app_update_config.json",
+            "bug_reporting.py",
+            "user_settings.py",
+            "ClassInEDBMVP.spec",
+            "package_windows_installer.ps1",
+            "run_local_app.ps1",
+            "installer/windows/ClassInEDBMVP.iss",
+            "ui_prototype/app.bundle.js",
+            "dist/ClassInEDBMVP-Setup.exe",
+        )
+        for path in desktop_files:
+            with self.subTest(path=path):
+                self.assertTrue(any(fnmatchcase(path, pattern) for pattern in cli_excludes))
+                self.assertTrue(any(fnmatchcase(path, pattern) for pattern in function_excludes))
 
     def test_seoul_region(self):
         self.assertEqual(["icn1"], VERCEL["regions"])

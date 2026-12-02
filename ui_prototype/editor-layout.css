@@ -377,7 +377,6 @@ body.dark .stage-unified-toolbar {
 }
 
 .stage-unified-toolbar .stage-estimate-primary { font-size: var(--text-md); letter-spacing: -0.01em; }
-.stage-unified-toolbar .stage-estimate-brand { color: var(--muted); font-weight: 600; }
 .stage-unified-toolbar .stage-estimate-selection { font-weight: 500; }
 
 .stage-unified-toolbar .stage-estimate-summary > svg {

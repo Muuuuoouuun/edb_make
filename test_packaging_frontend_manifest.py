@@ -7,6 +7,7 @@ import shutil
 import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.verify_frontend_package import (
     EXTRA_UI_STYLESHEETS,
@@ -780,6 +781,34 @@ class TestPackagingFrontendManifest(unittest.TestCase):
         self.assertTrue(any("forbidden packaged secret file exists" in error for error in errors))
         self.assertTrue(any(".env" in error for error in errors))
         self.assertTrue(any("user_settings.json" in error for error in errors))
+
+    def test_only_matching_public_runtime_policy_is_allowed_at_the_expected_path(self) -> None:
+        filename = "codex-rejected-cas.pem"
+        policy = b"-----BEGIN TRUSTED CERTIFICATE-----\ncHVibGljLXBvbGljeQ==\n-----END TRUSTED CERTIFICATE-----\n"
+        private_key = b"-----BEGIN PRIVATE KEY-----\nYmxvY2tlZA==\n-----END PRIVATE KEY-----\n"
+        with TemporaryDirectory() as raw_tmp:
+            temp = Path(raw_tmp)
+            package_root = temp / "ClassInEDBMVP"
+            resource_root = self._write_packaged_runtime(package_root)
+            source_policy = temp / filename
+            source_policy.write_bytes(policy)
+            packaged_policy = resource_root / filename
+            packaged_policy.write_bytes(policy)
+            (package_root / filename).write_bytes(policy)
+            (resource_root / "arbitrary.pem").write_bytes(policy)
+
+            with patch("scripts.verify_packaged_app.ssl.__file__", str(temp / "ssl.py")):
+                errors = collect_package_errors(package_root)
+                self.assertFalse(any(f"_internal/{filename}" in error for error in errors), errors)
+                self.assertTrue(any(error.endswith(f": {filename}") for error in errors), errors)
+                self.assertTrue(any("arbitrary.pem" in error for error in errors), errors)
+
+                packaged_policy.write_bytes(policy + b"tampered\n")
+                self.assertTrue(any(f"_internal/{filename}" in error for error in collect_package_errors(package_root)))
+
+                source_policy.write_bytes(policy + private_key)
+                packaged_policy.write_bytes(policy + private_key)
+                self.assertTrue(any(f"_internal/{filename}" in error for error in collect_package_errors(package_root)))
 
     def test_packaged_app_layout_rejects_secret_values(self) -> None:
         with TemporaryDirectory() as raw_tmp:

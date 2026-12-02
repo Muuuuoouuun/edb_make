@@ -234,6 +234,22 @@ class TestAppAutoUpdate(unittest.TestCase):
 
         self.assertEqual(verifier, config["updatePinHash"])
 
+    def test_update_status_does_not_expose_conflicting_pin_verifiers(self) -> None:
+        pin_hash = app_server.build_update_pin_verifier("4826", salt=b"0123456789abcdef")
+        alias_hash = app_server.build_update_pin_verifier("9342", salt=b"0123456789abcdef")
+        with TemporaryDirectory() as raw_tmp:
+            root = Path(raw_tmp)
+            config = {"updatePinHash": pin_hash, "update_pin_hash": alias_hash}
+            (root / app_server.APP_UPDATE_CONFIG_FILE).write_text(json.dumps(config), encoding="utf-8")
+            with patch.object(app_server, "RESOURCE_DIR", root), patch.object(app_server, "BASE_DIR", root):
+                status = app_server.build_app_update_status()
+
+        self.assertEqual("invalid_config", status["channelStatus"])
+        self.assertFalse(status["automaticUpdateEnabled"])
+        self.assertIn("updatePinHash aliases conflict", status["detail"])
+        self.assertNotIn(pin_hash, str(status))
+        self.assertNotIn(alias_hash, str(status))
+
     def test_failed_helper_launch_discards_only_its_update_download(self):
         status = update_status_for(b"installer")
         verifier = app_server.build_update_pin_verifier("4826", salt=b"0123456789abcdef")

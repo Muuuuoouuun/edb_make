@@ -18,7 +18,7 @@ from urllib import error, request
 from PIL import Image
 
 from ai_usage import normalize_gemini_token_usage
-from assemble_page import detect_choice_block, detect_problem_start, group_problem_units
+from assemble_page import group_problem_units
 from pipeline_cache import PipelineCache
 from pipeline_router import decide_page_route
 from preprocess import PreparedPage
@@ -654,72 +654,6 @@ def repair_page_model(
         config=replace(resolved_config, model=used_model),
     )
     return _attach_ai_fallback_summary(repaired, summary)
-
-
-def _select_repair_reasons(page: PageModel, config: AIFallbackConfig, *, ocr_mode: str) -> list[str]:
-    reasons: list[str] = []
-    if config.normalized_mode == "force":
-        reasons.append("forced")
-
-    if len(page.blocks) <= 1:
-        return reasons
-
-    if ocr_mode.strip().lower() in {"none", "noop"}:
-        reasons.append("ocr_disabled")
-
-    if not any(detect_problem_start(block) for block in page.blocks):
-        reasons.append("no_problem_markers")
-
-    if any(problem.metadata.get("fallback_grouping") for problem in page.problems):
-        reasons.append("fallback_grouping")
-
-    if len(page.problems) == len(page.blocks):
-        reasons.append("problem_per_block")
-
-    if _low_confidence_ratio(page) >= 0.5:
-        reasons.append("low_confidence")
-
-    if any(_block_has_overlap_marker(block) for block in page.blocks):
-        reasons.append("choice_problem_marker_overlap")
-
-    if _looks_like_full_page_image(page):
-        reasons.append("full_page_image")
-
-    return list(dict.fromkeys(reasons))
-
-
-def _low_confidence_ratio(page: PageModel) -> float:
-    eligible = [
-        block
-        for block in page.blocks
-        if block.block_type not in {BlockType.IMAGE, BlockType.DIAGRAM, BlockType.TABLE}
-    ]
-    if not eligible:
-        return 0.0
-    low_confidence = 0
-    for block in eligible:
-        if not (block.text and block.text.strip()):
-            low_confidence += 1
-            continue
-        if block.confidence is None or block.confidence < 0.55:
-            low_confidence += 1
-    return low_confidence / len(eligible)
-
-
-def _block_has_overlap_marker(block: ContentBlock) -> bool:
-    if not block.text:
-        return False
-    stripped = block.text.strip()
-    return stripped.startswith(tuple(f"{index})" for index in range(1, 10)))
-
-
-def _looks_like_full_page_image(page: PageModel) -> bool:
-    if len(page.blocks) != 1:
-        return False
-    block = page.blocks[0]
-    if block.block_type not in {BlockType.IMAGE, BlockType.DIAGRAM, BlockType.TABLE}:
-        return False
-    return block.bbox.area >= float(page.width_px * page.height_px) * 0.75
 
 
 def _repair_model_candidates(config: AIFallbackConfig) -> list[str]:

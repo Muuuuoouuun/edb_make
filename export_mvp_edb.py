@@ -43,11 +43,6 @@ def _load_block_image_bytes(block) -> bytes:
     raise FileNotFoundError(f"Block asset missing for {block.block_id}")
 
 
-def _encode_page_crop(image: Image.Image, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.convert("RGB").save(path, format="PNG")
-
-
 def _estimate_problem_height_pages(page: PageModel, template: LayoutTemplate, content_zone_width_px: float) -> float:
     if page.width_px <= 0:
         return template.base_slot_height_pages

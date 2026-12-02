@@ -2795,13 +2795,16 @@ def _pdf_normalized_cache_options(
     }
 
 
-def _pdf_normalized_pages_cache_path(
-    target_dir: Path,
-    source_path: Path,
-    source_sha1: str | None = None,
-) -> Path:
-    cache_key = source_sha1 or source_path.stem
-    return target_dir / f".{cache_key}.pdf-normalized-pages.json"
+def _pdf_source_stamp(path: Path) -> tuple[int, int, int, int, int] | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def _pdf_normalized_pages_cache_path(target_dir: Path, source_sha1: str) -> Path:
+    return target_dir / f".{source_sha1}.pdf-normalized-pages.json"
 
 
 def _pdf_normalized_output_dir(
@@ -2812,10 +2815,11 @@ def _pdf_normalized_output_dir(
     enable_deskew: bool,
     enable_margin_crop: bool,
     max_dimension: int | None,
+    source_sha1: str | None,
 ) -> Path:
-    try:
-        source_key = _file_sha1(source_path)[:16]
-    except OSError:
+    if source_sha1:
+        source_key = source_sha1[:16]
+    else:
         source_key = re.sub(r"[^A-Za-z0-9_.-]+", "-", source_path.stem).strip("-") or "source"
     options = _pdf_normalized_cache_options(
         dpi=dpi,
@@ -3020,18 +3024,15 @@ def _load_cached_pdf_normalized_pages(
     enable_deskew: bool,
     enable_margin_crop: bool,
     max_dimension: int | None,
+    source_sha1: str,
 ) -> list[NormalizedPageImage]:
     target_root = target_dir.resolve()
-    try:
-        source_sha1 = _file_sha1(source_path)
-    except OSError:
-        return []
-    cache_path = _pdf_normalized_pages_cache_path(target_dir, source_path, source_sha1)
-    if not cache_path.exists():
-        return []
+    cache_path = _pdf_normalized_pages_cache_path(target_dir, source_sha1)
     try:
         payload = json.loads(cache_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
+        return []
+    if not isinstance(payload, dict) or not isinstance(payload.get("pages"), list):
         return []
 
     expected_options = _pdf_normalized_cache_options(
@@ -3050,7 +3051,7 @@ def _load_cached_pdf_normalized_pages(
         return []
 
     pages: list[NormalizedPageImage] = []
-    for index, item in enumerate(payload.get("pages") or []):
+    for index, item in enumerate(payload["pages"]):
         if not isinstance(item, dict):
             return []
         normalized_name = str(item.get("normalized_name") or "")
@@ -3094,13 +3095,13 @@ def _save_pdf_normalized_pages_cache(
     enable_margin_crop: bool,
     max_dimension: int | None,
     pages: list[NormalizedPageImage],
+    source_sha1: str,
 ) -> None:
     if not pages:
         return
 
     cache_pages: list[dict[str, Any]] = []
     try:
-        source_sha1 = _file_sha1(source_path)
         target_root = target_dir.resolve()
         for page in pages:
             normalized_name = Path(page.normalized_path).resolve().relative_to(target_root).as_posix()
@@ -3138,7 +3139,7 @@ def _save_pdf_normalized_pages_cache(
         "pages": cache_pages,
     }
     try:
-        _pdf_normalized_pages_cache_path(target_dir, source_path, source_sha1).write_text(
+        _pdf_normalized_pages_cache_path(target_dir, source_sha1).write_text(
             json.dumps(payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
@@ -4246,16 +4247,6 @@ def _transform_pdf_text_geometry(
         _transform_pdf_bbox_list(metadata, key, offset_x=offset_x, offset_y=offset_y, scale=scale)
 
 
-def _transform_pdf_problem_markers(
-    metadata: dict[str, Any],
-    *,
-    offset_x: float = 0.0,
-    offset_y: float = 0.0,
-    scale: float = 1.0,
-) -> None:
-    _transform_pdf_bbox_list(metadata, "pdf_problem_markers", offset_x=offset_x, offset_y=offset_y, scale=scale)
-
-
 def _deskew_skip_reason_for_text_markers(metadata: dict[str, Any]) -> str | None:
     """Text markers are tied to the original rendered page coordinates."""
     markers = metadata.get("pdf_problem_markers")
@@ -4607,16 +4598,25 @@ def prepare_pages(
     normalized_dir.mkdir(parents=True, exist_ok=True)
 
     if suffix == ".pdf":
-        cached_pdf_pages = _load_cached_pdf_normalized_pages(
-            source_path,
-            normalized_dir,
-            dpi=dpi,
-            enable_deskew=enable_deskew,
-            enable_margin_crop=enable_margin_crop,
-            max_dimension=max_dimension,
-        )
-        if cached_pdf_pages:
-            return cached_pdf_pages
+        source_stamp = _pdf_source_stamp(source_path)
+        try:
+            source_sha1 = _file_sha1(source_path) if source_stamp is not None else None
+        except OSError:
+            source_sha1 = None
+        if source_sha1 and _pdf_source_stamp(source_path) == source_stamp:
+            cached_pdf_pages = _load_cached_pdf_normalized_pages(
+                source_path,
+                normalized_dir,
+                dpi=dpi,
+                enable_deskew=enable_deskew,
+                enable_margin_crop=enable_margin_crop,
+                max_dimension=max_dimension,
+                source_sha1=source_sha1,
+            )
+            if cached_pdf_pages and _pdf_source_stamp(source_path) == source_stamp:
+                return cached_pdf_pages
+        else:
+            source_sha1 = None
 
         rendered = render_pdf_pages(source_path, normalized_dir / "rendered", dpi=dpi)
         _promote_pdf_badge_markers_when_numeric_missing(rendered)
@@ -4630,20 +4630,24 @@ def prepare_pages(
                 enable_deskew=enable_deskew,
                 enable_margin_crop=enable_margin_crop,
                 max_dimension=max_dimension,
+                source_sha1=source_sha1,
             ),
             enable_deskew=enable_deskew,
             enable_margin_crop=enable_margin_crop,
             max_dimension=max_dimension,
         )
-        _save_pdf_normalized_pages_cache(
-            source_path,
-            normalized_dir,
-            dpi=dpi,
-            enable_deskew=enable_deskew,
-            enable_margin_crop=enable_margin_crop,
-            max_dimension=max_dimension,
-            pages=normalized_pages,
-        )
+        # A PDF changed during rendering cannot be cached under the original digest.
+        if source_sha1 and _pdf_source_stamp(source_path) == source_stamp:
+            _save_pdf_normalized_pages_cache(
+                source_path,
+                normalized_dir,
+                dpi=dpi,
+                enable_deskew=enable_deskew,
+                enable_margin_crop=enable_margin_crop,
+                max_dimension=max_dimension,
+                pages=normalized_pages,
+                source_sha1=source_sha1,
+            )
         return normalized_pages
 
     if suffix in HWP_DOCUMENT_EXTENSIONS:

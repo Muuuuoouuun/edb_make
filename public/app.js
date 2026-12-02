@@ -22,9 +22,16 @@
     lastPayload: null,
     popupContext: {},
     previewMode: "raw",
+    problemFilter: "all",
   };
 
   const $ = id => document.getElementById(id);
+  const svgIcon = path => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  const CARD_ACTIONS = {
+    ai: { name: "AI로 더 정확하게", icon: svgIcon('<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>') },
+    image: { name: "이미지로 저장", icon: svgIcon('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>') },
+    edit: { name: "문항 수정", icon: svgIcon('<path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"/>') },
+  };
   const views = { upload: $("view-upload"), processing: $("view-processing"), result: $("view-result") };
 
   function showView(name) {
@@ -163,6 +170,7 @@
           sitekey: siteKey,
           action: "parse",
           language: "ko",
+          theme: "dark",
           callback: token => {
             state.token = token;
             state.tokenError = false;
@@ -443,66 +451,120 @@
   function renderProblems(payload) {
     const list = $("problems");
     list.replaceChildren();
-    for (const problem of payload.problems) {
-      const item = document.createElement("li");
-      item.className = "problem-card";
-      item.dataset.problemId = problem.problem_id;
-      item.tabIndex = 0;
-
-      const head = document.createElement("div");
-      head.className = "problem-card__head";
-      const label = document.createElement("span");
-      label.className = "problem-card__label";
-      label.textContent = logic.problemLabel(problem);
-      head.appendChild(label);
-      if (problem.needs_review) {
-        const chip = document.createElement("span");
-        chip.className = "review-chip";
-        chip.textContent = "확인 필요";
-        head.appendChild(chip);
-      }
-      item.appendChild(head);
-
-      const source = logic.cardImageSource(problem, state.previewMode);
-      if (source) {
-        const image = document.createElement("img");
-        image.src = source;
-        image.alt = `${logic.problemLabel(problem)} 미리보기`;
-        image.loading = "lazy";
-        item.appendChild(image);
-      }
-      item.classList.toggle("problem-card--board", isBoardSource(problem, source));
-
-      if (problem.needs_review) {
-        const ai = document.createElement("button");
-        ai.type = "button";
-        ai.className = "text-button problem-card__ai";
-        ai.textContent = "AI로 더 정확하게 ✦";
-        ai.addEventListener("click", event => {
-          event.stopPropagation();
-          openPremium("ai");
-        });
-        item.appendChild(ai);
-      }
-
-      const activate = () => setActive(problem.problem_id, "card");
-      item.addEventListener("click", activate);
-      item.addEventListener("keydown", event => {
-        // Keys pressed on buttons inside the card belong to those buttons.
-        if (event.target !== item) {
-          return;
-        }
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          activate();
-        }
-      });
-      list.appendChild(item);
+    for (const entry of logic.groupPassages(payload.problems)) {
+      list.appendChild(entry.problem ? createProblemCard(entry.problem) : createPassageGroup(entry));
     }
+  }
+
+  function createPassageGroup(group) {
+    const { start, end } = group.range;
+    const element = document.createElement("li");
+    element.className = "passage-group";
+    const head = document.createElement("p");
+    head.className = "passage-group__head";
+    head.textContent = `공통 지문 ${start}~${end}번 · 문항 ${group.children.length}개`;
+    if (group.children.length < end - start + 1) {
+      const note = document.createElement("span");
+      note.className = "muted";
+      note.textContent = "나머지 문항은 처리한 쪽 밖에 있어요";
+      head.appendChild(note);
+    }
+    element.setAttribute("aria-label", head.firstChild.textContent);
+    const body = document.createElement("div");
+    body.className = "passage-group__body";
+    for (const [className, problems] of [["passage-group__passages", group.passages], ["passage-group__questions", group.children]]) {
+      const column = document.createElement("ol");
+      column.className = className;
+      for (const problem of problems) column.appendChild(createProblemCard(problem));
+      body.appendChild(column);
+    }
+    element.append(head, body);
+    return element;
+  }
+
+  function createProblemCard(problem) {
+    const item = document.createElement("li");
+    item.className = "problem-card";
+    item.classList.toggle("problem-card--passage", problem.number === null || problem.number === undefined);
+    item.dataset.problemId = problem.problem_id;
+    item.tabIndex = 0;
+
+    const head = document.createElement("div");
+    head.className = "problem-card__head";
+    const label = document.createElement("span");
+    label.className = "problem-card__label";
+    label.textContent = logic.problemLabel(problem);
+    head.appendChild(label);
+    if (problem.needs_review) {
+      const chip = document.createElement("span");
+      chip.className = "review-chip";
+      chip.textContent = "확인 필요";
+      head.appendChild(chip);
+    }
+    item.appendChild(head);
+
+    const media = document.createElement("div");
+    media.className = "problem-card__media";
+    const source = logic.cardImageSource(problem, state.previewMode);
+    if (source) {
+      const image = document.createElement("img");
+      image.src = source;
+      image.alt = `${logic.problemLabel(problem)} 미리보기`;
+      image.loading = "lazy";
+      media.appendChild(image);
+    }
+    item.classList.toggle("problem-card--board", isBoardSource(problem, source));
+
+    // The document-level [data-premium] handler opens the popup for these.
+    const actions = document.createElement("div");
+    actions.className = "card-actions";
+    for (const feature of problem.needs_review ? ["ai", "image", "edit"] : ["image", "edit"]) {
+      const action = CARD_ACTIONS[feature];
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.premium = feature;
+      button.className = feature === "ai" ? "is-primary" : "";
+      button.title = `${action.name} ✦`;
+      button.setAttribute("aria-label", `${logic.problemLabel(problem)} ${action.name} (프리미엄)`);
+      button.innerHTML = action.icon;
+      actions.appendChild(button);
+    }
+    media.appendChild(actions);
+    item.appendChild(media);
+
+    const activate = () => setActive(problem.problem_id, "card");
+    item.addEventListener("click", activate);
+    item.addEventListener("keydown", event => {
+      // Keys pressed on buttons inside the card belong to those buttons.
+      if (event.target !== item) {
+        return;
+      }
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        activate();
+      }
+    });
+    return item;
+  }
+
+  // 몰아보기: show every card, only questions, or only passages. CSS does the hiding.
+  function syncProblemFilter(payload) {
+    const { questionCount, passageCount } = logic.summarize(payload);
+    const filter = $("problem-filter");
+    filter.hidden = questionCount === 0 || passageCount === 0;
+    if (filter.hidden) state.problemFilter = "all";
+    const counts = { all: questionCount + passageCount, questions: questionCount, passages: passageCount };
+    const labels = { all: "전체", questions: "문항", passages: "지문" };
+    for (const button of filter.querySelectorAll("[data-filter]")) {
+      button.textContent = `${labels[button.dataset.filter]} ${counts[button.dataset.filter]}`;
+      button.setAttribute("aria-pressed", String(button.dataset.filter === state.problemFilter));
+    }
+    $("problems").dataset.filter = state.problemFilter;
   }
 
   function renderResult(payload) {
     state.lastPayload = payload;
+    state.problemFilter = "all";
     const summary = logic.summarize(payload);
     $("result-title").textContent = summary.headline;
     $("result-meta").textContent = `${summary.seconds} · 앞 ${payload.processed_page_count}쪽 처리`;
@@ -522,6 +584,7 @@
     $("empty-result").hidden = !empty;
     $("result-body").hidden = empty;
     syncPreviewToggle(payload);
+    syncProblemFilter(payload);
     renderPages(payload);
     renderProblems(payload);
     showView("result");
@@ -571,6 +634,13 @@
         setPreviewMode(button.dataset.mode);
       }
     });
+    $("problem-filter").addEventListener("click", event => {
+      const button = event.target.closest("[data-filter]");
+      if (button && state.lastPayload) {
+        state.problemFilter = button.dataset.filter;
+        syncProblemFilter(state.lastPayload);
+      }
+    });
     $("pages-banner").addEventListener("click", () => openPremium("limit_pages", state.popupContext));
     $("premium-inquiry").addEventListener("click", event => sendEvent(event.currentTarget.dataset.feature || "ai", "inquiry"));
     $("retry-button").addEventListener("click", () => {
@@ -587,6 +657,44 @@
     });
   }
 
+  // Result layout: drag or arrow-key the divider to resize the page panel; the slider sizes cards.
+  function bindLayoutControls() {
+    const body = $("result-body");
+    const splitter = $("result-splitter");
+    const source = $("source-pages");
+    const setSide = width => {
+      const side = Math.round(Math.max(260, Math.min(720, body.clientWidth * 0.6, width)));
+      body.style.setProperty("--side", `${side}px`);
+      splitter.setAttribute("aria-valuenow", String(side));
+    };
+    splitter.addEventListener("pointerdown", event => {
+      splitter.setPointerCapture(event.pointerId);
+      splitter.classList.add("is-dragging");
+      const right = source.getBoundingClientRect().right;
+      const move = moveEvent => setSide(right - moveEvent.clientX - splitter.offsetWidth / 2);
+      const end = () => {
+        splitter.removeEventListener("pointermove", move);
+        splitter.classList.remove("is-dragging");
+      };
+      splitter.addEventListener("pointermove", move);
+      splitter.addEventListener("pointerup", end, { once: true });
+      splitter.addEventListener("pointercancel", end, { once: true });
+    });
+    splitter.addEventListener("keydown", event => {
+      const step = { ArrowLeft: 24, ArrowRight: -24 }[event.key];
+      if (step) {
+        event.preventDefault();
+        setSide(source.offsetWidth + step);
+      }
+    });
+    splitter.addEventListener("dblclick", () => {
+      body.style.removeProperty("--side");
+      splitter.setAttribute("aria-valuenow", "380");
+    });
+    $("card-size").addEventListener("input", event => body.style.setProperty("--card", `${event.target.value}px`));
+  }
+
   bindEvents();
+  bindLayoutControls();
   state.configReady = loadConfig();
 })();

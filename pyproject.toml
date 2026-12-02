@@ -3,7 +3,7 @@
 #
 # Vercel re-resolves dependencies on every build when no uv.lock is committed,
 # so every runtime package, transitive ones included, is pinned to the versions
-# the test suite ran with (requirements-web.lock and requirements-release.lock).
+# used for the web trial. The installer versions are locked separately.
 [project]
 name = "edb-parser-trial"
 version = "0.1.0"

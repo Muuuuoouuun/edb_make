@@ -70,6 +70,45 @@ class TestPdfPreprocessCache(unittest.TestCase):
             self.assertIs(True, second[0].metadata["pdf_normalized_cache_hit"])
             self.assertEqual(str(source), second[0].metadata["source_pdf_path"])
 
+    def test_pdf_cache_hashes_source_once_per_preparation(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "source.pdf"
+            source.write_bytes(b"%PDF-1.4 source bytes")
+            output = root / "out"
+
+            with (
+                mock.patch.object(preprocess, "_file_sha1", wraps=preprocess._file_sha1) as hash_file,
+                mock.patch.object(preprocess, "render_pdf_pages", side_effect=lambda src, directory, dpi: [
+                    self._rendered_pdf_page(src, directory)
+                ]),
+            ):
+                preprocess.prepare_pages(source, output, enable_deskew=False, enable_margin_crop=False)
+                hash_file.assert_called_once_with(source)
+                hash_file.reset_mock()
+                cached = preprocess.prepare_pages(source, output, enable_deskew=False, enable_margin_crop=False)
+                hash_file.assert_called_once_with(source)
+
+            self.assertTrue(cached[0].metadata["pdf_normalized_cache_hit"])
+
+    def test_source_replaced_during_render_does_not_publish_a_cache_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "source.pdf"
+            source.write_bytes(b"%PDF-1.4 original")
+            output = root / "out"
+
+            def render(src, directory, dpi):
+                page = self._rendered_pdf_page(src, directory)
+                src.write_bytes(b"%PDF-1.4 a different source")
+                return [page]
+
+            with mock.patch.object(preprocess, "render_pdf_pages", side_effect=render):
+                pages = preprocess.prepare_pages(source, output, enable_deskew=False, enable_margin_crop=False)
+
+            self.assertEqual(1, len(pages))
+            self.assertFalse(list(output.glob(".*.pdf-normalized-pages.json")))
+
     def test_prepare_source_pages_preserves_full_200_dpi_pdf_master_without_limit(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

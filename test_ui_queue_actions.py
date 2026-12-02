@@ -290,7 +290,6 @@ class TestUiQueueActions(unittest.TestCase):
         self.assertIn("flex-wrap: nowrap", actionbar_css)
         self.assertIn(".review-actionbar-actions", actionbar_css)
         self.assertIn("overflow-x: auto", actionbar_css)
-        self.assertIn(".review-toolbar-group-content", actionbar_css)
         self.assertIn("flex: 0 0 auto", actionbar_css)
         filters_css = actionbar_css.split(".review-filters button{", 1)[1]
         filters_css = filters_css.split(".review-filters button span", 1)[0]

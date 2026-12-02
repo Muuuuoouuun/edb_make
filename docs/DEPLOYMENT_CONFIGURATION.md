@@ -8,7 +8,7 @@ GitHub Environment에만 등록하면 environment를 지정하지 않은 현재 
 저장소 Settings → Secrets and variables → Actions → Secrets에서 등록한다.
 값은 채팅, 소스, 문서, 커맨드라인 인자로 보내지 않는다.
 
-- `EDB_UPDATE_PIN`: 운영자가 정한 ASCII 숫자 4~12자리. 암호 관리 도구에 보관한다.
+- `EDB_UPDATE_PIN`은 영문자와 숫자로 구성된 4~12자리 값이다. 대소문자를 구분하며 암호 관리 도구에 보관한다.
   패키징 시 PBKDF2 검증값으로 변환된다.
 - `EDB_QUALITY_GEMINI_API_KEY`: 실제 문서 품질 검사에 사용할 Gemini API 키.
   클라우드 프록시의 인증 대체값을 복사하지 않는다.

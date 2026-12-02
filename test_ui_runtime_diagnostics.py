@@ -250,10 +250,8 @@ class TestUiRuntimeDiagnostics(unittest.TestCase):
         html = board_document()
         side_panel = source.split("function SidePanel", 1)[1]
         side_panel = side_panel.split("function LoadingOverlay", 1)[0]
-        rail = source.split("function ItemsRail", 1)[1].split("function BoardStage", 1)[0]
-
         self.assertIn("RIGHT_PANEL_TAB_KEY", side_panel)
-        self.assertIn("event.key === 'ArrowRight'", side_panel)
+        self.assertIn("RIGHT_PANEL_TAB_SHORTCUTS[evt.code]", side_panel)
         self.assertIn('id="side-panel-placement"', side_panel)
         self.assertIn('id="side-panel-board" role="region"', side_panel)
         self.assertIn("function SettingsSection", source)

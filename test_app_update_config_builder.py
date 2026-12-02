@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from scripts.build_app_update_config import build_update_pin_verifier
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 BUILDER = PROJECT_ROOT / "scripts" / "build_app_update_config.py"
@@ -99,6 +101,29 @@ class TestAppUpdateConfigBuilder(unittest.TestCase):
         verifier = config["updatePinHash"]
         self.assertTrue(verifier.startswith("pbkdf2_sha256$210000$"))
         self.assertNotIn("4826", verifier)
+
+    def test_rejects_conflicting_pin_aliases_without_logging_verifiers(self) -> None:
+        pin_hash = build_update_pin_verifier("4826", "ClassInEDBMVP")
+        alias_hash = build_update_pin_verifier("9342", "ClassInEDBMVP")
+        with TemporaryDirectory() as raw_tmp:
+            source = Path(raw_tmp) / "app_update_config.json"
+            output = Path(raw_tmp) / "generated" / "app_update_config.json"
+            source.write_text(
+                json.dumps({"updatePinHash": pin_hash, "update_pin_hash": alias_hash}),
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [sys.executable, str(BUILDER), str(source), str(output)],
+                cwd=PROJECT_ROOT,
+                text=True,
+                capture_output=True,
+            )
+            self.assertFalse(output.exists())
+
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("updatePinHash aliases conflict", result.stderr)
+        self.assertNotIn(pin_hash, result.stderr)
+        self.assertNotIn(alias_hash, result.stderr)
 
     def test_rejects_non_alphanumeric_packaging_pin(self) -> None:
         with TemporaryDirectory() as raw_tmp:

@@ -1,13 +1,15 @@
 # GitHub 업데이트 배포 연결
 
-갱신일: 2026-11-19. 업데이트 채널은 공개 저장소 `Muuuuoouuun/edb_make`의
+업데이트 채널은 공개 저장소 `Muuuuoouuun/edb_make`의
 GitHub Releases입니다. 설치된 앱은 로그인 없이 피드를 읽습니다. 그래서 게시된
 설치 파일은 누구나 받을 수 있습니다. GitHub Actions 산출물과 Draft 릴리스는
 앱이 읽을 수 없으므로 업데이트 주소로 쓰지 않습니다.
 
-2026-11-03 확인: 게시된 릴리스는 없습니다(모두 Draft). 등록된 repository
-secret도 없습니다. 버그 신고는 별도 서비스
-`https://reports.classin.cloud/v1/edb-reports`를 사용합니다.
+2026-12-02 기준 공개 Latest 릴리스는 없습니다. GitHub Actions의 저장소
+secret 목록에는 `EDB_UPDATE_PIN`이 등록되어 있습니다. 목록으로는 값과 형식을
+검증할 수 없습니다. 같은 목록에서 `EDB_QUALITY_GEMINI_API_KEY`는 확인되지
+않았으므로 공개 빌드 전 보호된 검증 환경에서 사용 가능 여부를 확인합니다.
+버그 신고는 별도 서비스 `https://reports.classin.cloud/v1/edb-reports`를 사용합니다.
 
 ## 주소는 워크플로가 만듭니다
 
@@ -34,8 +36,8 @@ Prerelease는 이 주소에 나오지 않습니다. 설치 파일과 manifest는
 
 ## 순서
 
-1. 저장소 **Settings → Secrets and variables → Actions**에 `EDB_UPDATE_PIN`을
-   등록합니다. PIN은 영문·숫자 4~12자리(대소문자 구분)이고, 저장소나 문서에 평문으로 적지 않습니다.
+1. 저장소 **Settings → Secrets and variables → Actions**의 `EDB_UPDATE_PIN`
+   등록 상태를 확인합니다. PIN은 영문·숫자 4~12자리(대소문자 구분)이고, 저장소나 문서에 평문으로 적지 않습니다.
    이 PIN이 없는 설치본은 자동 설치를 할 수 없고 `다운로드 열기`만 됩니다.
    그래서 `update_channel=true`인데 이 secret이 없으면 빌드가 첫 단계(Release quality gate)에서 멈춥니다.
    PIN은 수업 중 실수로 업데이트하는 일을 막는 잠금입니다. 보안 장치는 아닙니다.
@@ -63,16 +65,18 @@ Prerelease는 이 주소에 나오지 않습니다. 설치 파일과 manifest는
    확인, PIN 오류와 정상 입력, 교체 후 재실행, 세션·API 키 보존을 봅니다.
    `/api/app/update`의 `configured`와 `automaticUpdateReady` 값도 확인합니다.
 
-## 이미 설치된 0.2.14 이하
+## 업데이트 주소가 없는 설치본의 첫 교체
 
-이 버전들은 업데이트 주소가 비어 있어 새 피드를 찾지 못합니다. PC마다 업데이트
-채널이 들어간 첫 설치본을 **한 번 직접 설치**해야 합니다. 그다음 버전부터는 앱이
-알아서 찾습니다. API 키와 세션이 있는 runtime 폴더는 지우지 않습니다.
+업데이트 메뉴에 채널이 설정되지 않은 0.2.14 이하와 일부 0.2.15 내부 설치본은
+새 피드를 찾지 못합니다. 각 PC에서 업데이트 채널이 포함된 설치 프로그램을
+**한 번 직접 실행**합니다. 기존 설치와 같은 위치에 덮어 설치하고, API 키와
+세션이 있는 runtime 폴더를 보존합니다.
 
-Windows 설치 파일은 서명되지 않았고, Mac 설치 파일은 ad-hoc 서명이며 공증되지
-않았습니다. 그래서 첫 직접 설치 때 Windows SmartScreen이나 macOS Gatekeeper
-경고가 뜰 수 있습니다. 릴리스 본문에는 [EDB_MAKE_USER_GUIDE.md](EDB_MAKE_USER_GUIDE.md)의
-설치 안내(Windows `추가 정보` → `실행`, Mac 칩 고르기와 `그래도 열기`)를 붙여 넣습니다.
+설치 후 앱을 열고 업데이트 메뉴에서 현재 버전과 채널 설정을 확인합니다.
+최신 버전이라면 받을 업데이트가 없다고 표시됩니다. 다음 릴리스가 나오면
+관리자 PIN으로 교체를 승인할 수 있습니다. 게시 전에는 Apple Silicon과 Intel용
+설치 파일을 구분하고, Windows 서명과 macOS 공증을 확인합니다.
+[EDB_MAKE_USER_GUIDE.md](EDB_MAKE_USER_GUIDE.md)의 설치 안내를 릴리스 본문에 넣습니다.
 
 ## 버그 신고 운영
 

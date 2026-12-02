@@ -8,7 +8,7 @@
   "functions": {
     "trial_server.py": {
       "maxDuration": 60,
-      "excludeFiles": "{test_*.py,docs/**,scripts/**,ui_prototype/**,assets/**,quality/**,reports_worker/**,release/**,resources/**,supabase/**,.audit/**,.github/**,**/*.md,**/*.ipynb}"
+      "excludeFiles": "{test_*.py,docs/**,scripts/**,ui_prototype/**,assets/**,quality/**,reports_worker/**,release/**,resources/**,supabase/**,.audit/**,.github/**,**/*.md,**/*.ipynb,app_server.py,app_update_config.json,bug_reporting.py,user_settings.py,ClassInEDBMVP.spec,package_macos_app.sh,package_mvp.ps1,package_windows_installer.ps1,run_local_app.command,run_local_app.ps1,installer/**,mockups/**,packaging/**,script/**,build/**,dist/**}"
     }
   },
   "crons": [

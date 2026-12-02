@@ -82,7 +82,7 @@ class TestReviewDeleteKeys(unittest.TestCase):
     def test_box_edit_delete_removes_only_the_selected_area(self) -> None:
         run_node(KEY_SETUP + r"""
         const deleted = [];
-        Object.assign(sandbox, { mutating: false, cancelBoxEdit() {}, applyBoxEdit: async () => {},
+        Object.assign(sandbox, { mutating: false, cancelBoxEdit() {}, onReturnToSettings() {}, applyBoxEdit: async () => {},
           nudgeBoxEditSelection() {}, deleteBoxEditSegment: id => deleted.push(id),
           boxEdit: { multi: true, selectedSegmentId: 's2', segments: [{ id: 's1' }, { id: 's2' }] } });
         vm.runInContext(section("  useEffect(() => {\n    if (!boxEdit || mutating) return undefined;\n    const onBoxEditKeyDown",
@@ -327,16 +327,24 @@ class TestHomeSettingsFocus(unittest.TestCase):
         const element = name => ({ focus: () => focused.push(name) });
         const sandbox = {
           useEffect: effect => effect(),
+          useLayoutEffect: effect => effect(),
           window: { requestAnimationFrame: callback => callback() },
           document: {
             getElementById: id => id === 'side-panel-board' ? element('settings') : null,
             querySelector: selector => selector === '[aria-controls="topbar-more-menu"]' ? element('more') : null,
           },
           settingsRequest: 1, consumedSettingsRequestRef: { current: 0 }, emptyHome: true,
+          focusedSettingsRequestRef: { current: 0 }, panelVisible: false, settingsTabActive: false,
           setTab() {}, setHomeSettingsOpen() {}, onRevealPanel() {},
         };
         vm.createContext(sandbox);
         vm.runInContext(section('  useEffect(() => {\n    if (!settingsRequest', '  useEffect(() => {\n    if (!emptyHome)'), sandbox);
+        const focusWhenVisible = section('  useLayoutEffect(() => {\n    if (!panelVisible', '  const selectedPanelItems');
+        vm.runInContext(focusWhenVisible, sandbox);
+        assert.deepEqual(focused, [], 'settings must be visible before receiving focus');
+        sandbox.panelVisible = true;
+        sandbox.settingsTabActive = true;
+        vm.runInContext(focusWhenVisible, sandbox);
         assert.deepEqual(focused, ['settings']);
         vm.runInContext(section('  const closeHomeSettings = () => {', '  const panelVisible =')
           + '\nglobalThis.close = closeHomeSettings;', sandbox);

@@ -8,7 +8,7 @@ from test_ui_placement_details import NODE_SETUP, run_node
 CONFIRM_SETUP = NODE_SETUP + r"""
 function controller() {
   const sandbox = placementSandbox();
-  vm.runInContext(section('function confirmedItemState(', 'function confirmedProblemState('), sandbox);
+  vm.runInContext(section('function confirmedItemState(', 'function materializeSessionForItems('), sandbox);
   const heights = [540 * 6000 / 480 / 590, 540 * 564 / 420 / 590];
   const raw = {
     session_name: '처리 방식과 자르기 보존', crop_format: 'v1', layoutGapMode: 'compact',
