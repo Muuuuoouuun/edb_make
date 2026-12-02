@@ -6,6 +6,7 @@ import hashlib
 import json
 import plistlib
 import re
+import ssl
 import subprocess
 import sys
 from pathlib import Path
@@ -145,6 +146,17 @@ FORBIDDEN_PACKAGED_SECRET_FILE_TOKENS = (
     "service-account",
 )
 
+RUNTIME_CERTIFICATE_POLICY_NAME = "codex-rejected-cas.pem"
+RUNTIME_CERTIFICATE_POLICY_PATHS = {
+    f"_internal/{RUNTIME_CERTIFICATE_POLICY_NAME}",
+    f"Contents/Resources/{RUNTIME_CERTIFICATE_POLICY_NAME}",
+    f"Contents/Frameworks/{RUNTIME_CERTIFICATE_POLICY_NAME}",
+}
+PUBLIC_CERTIFICATE_PEM = re.compile(
+    rb"-----BEGIN (?P<label>(?:TRUSTED )?CERTIFICATE)-----\r?\n"
+    rb"(?:[A-Za-z0-9+/=]+\r?\n)+-----END (?P=label)-----"
+)
+
 PACKAGED_SECRET_TEXT_SUFFIXES = (
     ".cfg",
     ".css",
@@ -265,15 +277,34 @@ def _should_scan_packaged_text(path: Path) -> bool:
     return path.suffix.lower() in PACKAGED_SECRET_TEXT_SUFFIXES or path.name == "Info.plist"
 
 
+def _is_runtime_certificate_policy(root: Path, candidate: Path, relative_label: str) -> bool:
+    if relative_label not in RUNTIME_CERTIFICATE_POLICY_PATHS:
+        return False
+    try:
+        if not candidate.resolve().is_relative_to(root.resolve()):
+            return False
+        expected = Path(ssl.__file__).with_name(RUNTIME_CERTIFICATE_POLICY_NAME).read_bytes()
+        remainder, certificate_count = PUBLIC_CERTIFICATE_PEM.subn(b"", expected)
+        return certificate_count > 0 and not remainder.strip() and candidate.read_bytes() == expected
+    except OSError:
+        return False
+
+
 def _collect_packaged_secret_errors(root: Path, scan_roots: list[Path]) -> list[str]:
     errors: list[str] = []
+    checked_paths: set[Path] = set()
     seen: set[Path] = set()
     for scan_root in scan_roots:
         if not scan_root.exists():
             continue
         for candidate in scan_root.rglob("*"):
-            if not candidate.is_file():
+            if candidate in checked_paths or not candidate.is_file():
                 continue
+            checked_paths.add(candidate)
+            relative_label = _relative_label(root, candidate)
+            if _is_forbidden_secret_path(candidate):
+                if not _is_runtime_certificate_policy(root, candidate, relative_label):
+                    errors.append(f"forbidden packaged secret file exists: {relative_label}")
             try:
                 resolved = candidate.resolve()
             except OSError:
@@ -281,9 +312,6 @@ def _collect_packaged_secret_errors(root: Path, scan_roots: list[Path]) -> list[
             if resolved in seen:
                 continue
             seen.add(resolved)
-            relative_label = _relative_label(root, candidate)
-            if _is_forbidden_secret_path(candidate):
-                errors.append(f"forbidden packaged secret file exists: {relative_label}")
             if not _should_scan_packaged_text(candidate):
                 continue
             try:
