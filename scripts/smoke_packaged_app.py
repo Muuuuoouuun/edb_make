@@ -14,10 +14,12 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
 import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -418,6 +420,39 @@ def _validate_update_metadata(payload: dict[str, Any], *, expected_app_id: str =
             raise RuntimeError(f"update metadata {field} must be boolean")
 
 
+def _verify_loopback_update_transport(base_url: str, app_home: Path) -> None:
+    requested = threading.Event()
+
+    class EmptyFeed(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path == "/update.json":
+                requested.set()
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_args: Any) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), EmptyFeed) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        config_path = app_home / "app_update_config.json"
+        config = {"updateFeedUrl": f"http://127.0.0.1:{server.server_port}/update.json"}
+        try:
+            with config_path.open("x", encoding="utf-8") as stream:
+                json.dump(config, stream)
+            try:
+                status = _json_request(f"{base_url}/api/app/update?refresh=1", timeout=8.0)
+                if status.get("channelStatus") != "no_release" or not requested.is_set():
+                    raise RuntimeError(f"packaged app could not reach its loopback update feed: {status}")
+            finally:
+                config_path.unlink()
+        finally:
+            server.shutdown()
+            worker.join(timeout=5.0)
+
+
 def _smoke_edb_export(
     base_url: str, source: Path, output_dir: Path, *, input_intent: str = "page-as-is",
     expected_records: int | None = None, publish_after_import: bool = False,
@@ -672,6 +707,7 @@ def smoke_packaged_executable(
         empty_path = unicode_workspace / "no external Python"
         empty_path.mkdir()
         environment = _isolated_smoke_environment(app_home, empty_path)
+        environment.pop("EDB_UPDATE_FEED_URL", None)
         with log_path.open("wb") as log_handle:
             process_tree = _ProcessTreeGuard.launch(
                 command,
@@ -736,6 +772,7 @@ def smoke_packaged_executable(
 
                 update_metadata = _json_request(f"{base_url}/api/app/update", timeout=8.0)
                 _validate_update_metadata(update_metadata, expected_app_id=expected_app_id)
+                _verify_loopback_update_transport(base_url, app_home)
 
                 expected_runtime_dirs = (
                     app_home / ".app_runtime",
@@ -782,6 +819,7 @@ def smoke_packaged_executable(
                     "frontendDigest": frontend_digest,
                     "stylesheetDigests": stylesheet_digests,
                     "updateChannelStatus": update_metadata["channelStatus"],
+                    "updateLoopbackTransport": "ok",
                     "frontendAssets": "ok",
                     "isolatedUnicodeAppHome": True,
                     "cleanShutdown": True,
