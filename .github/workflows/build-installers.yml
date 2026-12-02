@@ -20,6 +20,13 @@ on:
           - arm64
           - x64
         default: both
+      macos_arm_runner:
+        description: "GitHub-hosted macOS runner for the Apple Silicon build"
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+        default: macos-15
       production_release:
         description: "Require private-corpus quality, signing, and notarization gates"
         required: true
@@ -311,7 +318,7 @@ jobs:
 
   macos:
     name: macOS DMG (${{ matrix.arch }})
-    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || inputs.macos_arm_runner }}
     needs: [quality-gate, private-quality-gate, macos-update-baseline]
     if: ${{ always() && needs.quality-gate.result == 'success' && (!inputs.production_release || needs.private-quality-gate.result == 'success') }}
     timeout-minutes: 60
